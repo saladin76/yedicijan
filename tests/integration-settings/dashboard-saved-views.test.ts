@@ -16,5 +16,6 @@ test("the home dashboard saves, restores and deletes views", () => {
   assert.match(page, /fetch\("\/api\/admin\/dashboard-views"/);
   assert.match(page, /applyView\(v\)/);
   assert.match(page, /if \(!v \|\| !v\.mine/);
-  assert.doesNotMatch(page, /campaigns\/new\?audience=/);
+  // Port 2: the smart audience now exists, so "campaign for this result" (Minber al-Aqsa #283) is on the page.
+  assert.match(page, /campaigns\/new\?audience=/);
 });

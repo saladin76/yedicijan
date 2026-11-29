@@ -85,23 +85,35 @@ async function resolve<T extends Record<string, string>>(
 
 export type MetaWhatsappRuntimeValues = {
   accessToken: string;
+  /** Meta application id; optional for normal sends, required only by resumable template sample uploads. */
+  appId: string;
+  /** Root Meta Business Portfolio that owns/shares the WABAs managed by this installation. */
+  businessPortfolioId: string;
   appSecret: string;
   verifyToken: string;
+  /** Legacy environment fallback only. Empty when not configured centrally. */
   businessAccountId: string;
+  /** Legacy environment fallback only. Empty when normal sends resolve a CommunicationSender. */
   defaultPhoneNumberId: string;
   graphVersion: string;
 };
 
 const metaValues = (v: Record<string, string>): MetaWhatsappRuntimeValues => ({
   accessToken: v.ACCESS_TOKEN,
+  appId: v.APP_ID?.trim() || "",
+  businessPortfolioId: v.BUSINESS_PORTFOLIO_ID?.trim() || "",
   appSecret: v.APP_SECRET,
   verifyToken: v.WEBHOOK_VERIFY_TOKEN,
-  businessAccountId: v.BUSINESS_ACCOUNT_ID,
-  defaultPhoneNumberId: v.DEFAULT_PHONE_NUMBER_ID,
+  businessAccountId: v.BUSINESS_ACCOUNT_ID?.trim() || "",
+  defaultPhoneNumberId: v.DEFAULT_PHONE_NUMBER_ID?.trim() || "",
   graphVersion: v.GRAPH_API_VERSION,
 });
 
 export function getActiveMetaWhatsappRuntimeConfig(): Promise<ActiveRuntimeConfig<MetaWhatsappRuntimeValues>> {
+  // Minber al-Aqsa moves WABA + phone-number IDs onto CommunicationSender rows and requires APP_ID and
+  // BUSINESS_PORTFOLIO_ID instead. Yedicihan keeps its own stored Meta settings (its integration catalogue still
+  // has the account and phone-number fields), so the required keys stay Yedicihan's; APP_ID and
+  // BUSINESS_PORTFOLIO_ID are read when present (template sample uploads need APP_ID) but never required.
   return resolve("META_WHATSAPP", ["ACCESS_TOKEN", "APP_SECRET", "WEBHOOK_VERIFY_TOKEN", "BUSINESS_ACCOUNT_ID", "DEFAULT_PHONE_NUMBER_ID", "GRAPH_API_VERSION"], metaValues);
 }
 

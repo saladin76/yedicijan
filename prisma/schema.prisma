@@ -106,6 +106,8 @@ model User {
   cartItems    CartItem[]
   messages     Message[]
   creditCards  CreditCard[]
+  // Minber al-Aqsa communication engine (additive back-relation; no stored field).
+  communicationProfile DonorCommunicationProfile?
 }
 
 /* ===================== CREDIT CARDS ===================== */
@@ -924,6 +926,11 @@ model WhatsappTemplate {
   status             String?  @default("DRAFT")
   /// "MARKETING" | "UTILITY" | "TRANSACTIONAL" | "AUTHENTICATION" (optional).
   purpose            String?
+  // Minber al-Aqsa communication engine (additive).
+  notificationUpgrade Json?
+  authentication      Json?
+  variants            WhatsappTemplateVariant[]
+  wabaVariants        WhatsappTemplateWabaVariant[]
 
   @@index([name])
   @@index([externalTemplateId])
@@ -979,6 +986,7 @@ enum MessageTriggerEvent {
 enum MessageChannel {
   EMAIL
   WHATSAPP
+  SMS // Minber al-Aqsa communication engine (additive)
 }
 
 model MessageTrigger {
@@ -1532,6 +1540,10 @@ model DonorCommunicationProfile {
   metadata            Json?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
+  // Minber al-Aqsa communication engine (additive): relation to the donor, and the last WhatsApp
+  // marketing send for the per-contact cooldown.
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastWhatsappMarketingAt DateTime?
 
   @@index([preferredLocale])
   @@index([countryCode])
@@ -1743,4 +1755,134 @@ model WaqfFund {
   texts        Json
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+// ─── Minber al-Aqsa communication engine (port 2, additive) ───
+
+model CommunicationCampaignDeferredRecipient {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  campaignId    String   @db.ObjectId
+  cursorId      String
+  userId        String   @db.ObjectId
+  name          String?
+  email         String?
+  phone         String?
+  locale        String
+  country       String?
+  nextAttemptAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([campaignId, cursorId])
+  @@index([campaignId, nextAttemptAt])
+}
+
+model CommunicationContactFrequency {
+  id String @id @map("_id") @db.ObjectId
+  lastSentAt DateTime?
+  reservationToken String?
+}
+
+model CommunicationGlobalControl {
+  id                                  String   @id @map("_id") @db.ObjectId
+  emergencyStop                       Boolean  @default(false)
+  whatsappMarketingCooldownDays       Int?     @default(0)
+  whatsappMarketingCooldownConfigured Boolean  @default(false)
+  updatedBy                           String?
+  createdAt                           DateTime @default(now())
+  updatedAt                           DateTime @updatedAt
+}
+
+model EmailSuppression {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String   @unique
+  reason    String // UNSUBSCRIBE | HARD_BOUNCE | COMPLAINT
+  scope     String // MARKETING | ALL
+  source    String?
+  userId    String?  @db.ObjectId
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([scope])
+  @@index([reason])
+  @@index([userId])
+}
+
+model WhatsappTemplateVariant {
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  templateId String @db.ObjectId
+  /// "META_WHATSAPP". Present so a second provider can be synced alongside rather than over.
+  provider   String
+
+  /// The name Meta knows this template by  what `sendTemplateMessage` must send, which is not
+  /// necessarily what the team calls it locally.
+  providerTemplateName String
+  /// Meta's own id for the language variant, when the listing exposes one.
+  providerTemplateId   String?
+  /// Meta's language tag for this variant, e.g. "ar", "en_US". Sent verbatim as `language.code`.
+  languageCode         String
+  /// The site locale this variant serves, derived from languageCode at sync time.
+  locale               String?
+
+  /// "APPROVED" | "PENDING" | "REJECTED" | "PAUSED" | "DISABLED" | "UNKNOWN", upper-cased from Meta.
+  approvalStatus  String
+  /// Meta's category: MARKETING | UTILITY | AUTHENTICATION.
+  category        String?
+  /// Why Meta rejected it, when it did.
+  rejectionReason String?
+  /// Quality rating Meta reports for the variant (GREEN / YELLOW / RED), when present.
+  qualityRating   String?
+
+  /// The variant's components exactly as Meta describes them, which is what the parameter builder
+  /// reads to know how many BODY parameters exist, whether the HEADER takes one and what type, and
+  /// which buttons are dynamic. Shape: Array<{ type, format?, text?, buttons?, example? }>.
+  componentsSchema Json?
+
+  lastSyncedAt DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  template WhatsappTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  /// One row per language per provider per template  the sync upserts on this.
+  @@unique([templateId, provider, languageCode])
+  @@index([provider, approvalStatus])
+  @@index([providerTemplateName])
+}
+
+model WhatsappTemplateWabaVariant {
+  id                   String   @id @default(auto()) @map("_id") @db.ObjectId
+  templateId           String   @db.ObjectId
+  provider             String   @default("META_WHATSAPP")
+  businessAccountId    String
+  providerTemplateName String
+  providerTemplateId   String?
+  languageCode         String
+  locale               String?
+  approvalStatus       String
+  category             String?
+  rejectionReason      String?
+  qualityRating        String?
+  componentsSchema     Json?
+  lastSyncedAt         DateTime
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  template WhatsappTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, provider, businessAccountId, languageCode])
+  @@index([businessAccountId, approvalStatus])
+  @@index([providerTemplateName])
+}
+
+
+model TelegramBotSetting {
+  id                     String   @id @default(auto()) @map("_id") @db.ObjectId
+  singletonKey           String   @unique @default("primary")
+  botTokenEncrypted      String?
+  webhookSecretEncrypted String?
+  notificationsChatId    String?
+  allowedChatIds         String[] @default([])
+  notificationsEnabled   Boolean  @default(true)
+  updatedAt              DateTime @updatedAt
 }
