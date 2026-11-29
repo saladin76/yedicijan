@@ -46,6 +46,9 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
     items: [
       { key: "revenue", title: "اللوحة الرئيسية", href: "/dashboard", icon: "layoutDashboard", keywords: ["home", "overview", "الرئيسية"] },
       { key: "bankTransfers", title: "التحويلات البنكية", href: "/dashboard/bank-transfers", icon: "landmark", keywords: ["bank", "transfers", "حوالات"] },
+      // Minber al-Aqsa lists the referral pages in its sidebar; here they sit in the main group, because Yedicihan's
+      // marketing group is pinned to its two approved pages (tests/integration-settings/marketing-structure).
+      { key: "referrals", title: "صفحات جمع التبرعات والإحالات", href: "/dashboard/referrals", icon: "heartHandshake", keywords: ["fundraisers", "referral pages", "إحالات", "جمع التبرعات"] },
       { key: "donors", title: "المتبرعون", href: "/dashboard/users/donors", icon: "users", keywords: ["donors", "users", "متبرعين"] },
     ],
   },
