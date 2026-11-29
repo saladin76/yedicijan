@@ -48,12 +48,14 @@ export type SuggestedDonationsSectionRef = {
 type Props = {
   /** Parsed config from API, or undefined before load / for new campaign */
   initialConfig?: SuggestedDonationsConfig | null;
+  /** Minber al-Aqsa content editor: told when the operator changes a value. */
+  onDirty?: () => void;
 };
 
 export const SuggestedDonationsSection = forwardRef<
   SuggestedDonationsSectionRef,
   Props
->(function SuggestedDonationsSection({ initialConfig }, ref) {
+>(function SuggestedDonationsSection({ initialConfig, onDirty }, ref) {
   const [amountsStr, setAmountsStr] = useState(
     () => DEFAULT_SUGGESTED_DONATION_AMOUNTS.join(", ")
   );
@@ -89,12 +91,15 @@ export const SuggestedDonationsSection = forwardRef<
     },
   }));
 
-  const addRow = () => setRows((prev) => [...prev, makeRow()]);
+  const addRow = () => { onDirty?.(); setRows((prev) => [...prev, makeRow()]); };
 
-  const removeRow = (id: string) =>
+  const removeRow = (id: string) => {
+    onDirty?.();
     setRows((prev) => prev.filter((r) => r.id !== id));
+  };
 
   const updateRow = (id: string, patch: Partial<Pick<Row, "currency" | "amountsStr">>) => {
+    onDirty?.();
     setRows((prev) =>
       prev.map((r) => (r.id === id ? { ...r, ...patch } : r))
     );
@@ -111,7 +116,7 @@ export const SuggestedDonationsSection = forwardRef<
           className="mt-1.5 font-mono text-left"
           dir="ltr"
           value={amountsStr}
-          onChange={(e) => setAmountsStr(e.target.value)}
+          onChange={(e) => { onDirty?.(); setAmountsStr(e.target.value); }}
           placeholder={DEFAULT_SUGGESTED_DONATION_AMOUNTS.join(", ")}
         />
         <p className="text-sm text-muted-foreground mt-1.5">

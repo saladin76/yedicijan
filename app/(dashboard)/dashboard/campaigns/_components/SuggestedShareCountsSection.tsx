@@ -47,12 +47,14 @@ export type SuggestedShareCountsSectionRef = {
 
 type Props = {
   initialConfig?: SuggestedShareCountsConfig | null;
+  /** Minber al-Aqsa content editor: told when the operator changes a value. */
+  onDirty?: () => void;
 };
 
 export const SuggestedShareCountsSection = forwardRef<
   SuggestedShareCountsSectionRef,
   Props
->(function SuggestedShareCountsSection({ initialConfig }, ref) {
+>(function SuggestedShareCountsSection({ initialConfig, onDirty }, ref) {
   const [countsStr, setCountsStr] = useState(
     () => DEFAULT_SUGGESTED_SHARE_COUNTS.join(", ")
   );
@@ -93,16 +95,21 @@ export const SuggestedShareCountsSection = forwardRef<
     },
   }));
 
-  const addPriceRow = () =>
+  const addPriceRow = () => {
+    onDirty?.();
     setPriceRows((prev) => [...prev, makePriceRow()]);
+  };
 
-  const removePriceRow = (id: string) =>
+  const removePriceRow = (id: string) => {
+    onDirty?.();
     setPriceRows((prev) => prev.filter((r) => r.id !== id));
+  };
 
   const updatePriceRow = (
     id: string,
     patch: Partial<Pick<PriceRow, "currency" | "priceStr">>
   ) => {
+    onDirty?.();
     setPriceRows((prev) =>
       prev.map((r) => (r.id === id ? { ...r, ...patch } : r))
     );
@@ -116,7 +123,7 @@ export const SuggestedShareCountsSection = forwardRef<
         </Label>
         <Input
           value={countsStr}
-          onChange={(e) => setCountsStr(e.target.value)}
+          onChange={(e) => { onDirty?.(); setCountsStr(e.target.value); }}
           placeholder="1, 5, 10, 25, 50"
           dir="ltr"
           className="font-mono text-sm"

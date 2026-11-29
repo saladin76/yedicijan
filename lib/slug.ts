@@ -109,13 +109,16 @@ export function whereByIdOrLocaleSlug(
  */
 export function whereByIdOrAnyLocaleSlug(
   key: string,
-  translationsRelationName = "translations"
+  translationsRelationName = "translations",
+  /** Minber al-Aqsa: also match a retired slug kept in `previousSlugs` (off by default). */
+  includePreviousSlugs = false,
 ): Record<string, unknown> {
   if (isObjectId(key)) return { id: key };
   return {
     OR: [
       { slug: key },
       { [translationsRelationName]: { some: { slug: key } } },
+      ...(includePreviousSlugs ? [{ previousSlugs: { has: key } }] : []),
     ],
   };
 }

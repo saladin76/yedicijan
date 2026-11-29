@@ -4,6 +4,7 @@ import {
   Landmark, LayoutDashboard, LayoutTemplate, Lightbulb, Link2, ListChecks, Mail,
   Megaphone, MessageCircle, MessageSquare, PenLine, Plug, Radar, Repeat, ScrollText, Send, ShieldAlert,
   Server, Settings, Target, Ticket, TrendingUp, UserCog, Users, Webhook,
+  ShoppingCart, Layers, HelpCircle, AlertTriangle,
   type LucideIcon,
 } from "lucide-react";
 
@@ -21,6 +22,11 @@ export const NAV_ICONS = {
   fileClock: FileClock,
   fileStack: FileStack,
   globe: Globe,
+  // Minber al-Aqsa content pages (port 2).
+  shoppingCart: ShoppingCart,
+  layers: Layers,
+  helpCircle: HelpCircle,
+  alertTriangle: AlertTriangle,
   heart: Heart,
   heartHandshake: HeartHandshake,
   heartPulse: HeartPulse,
