@@ -20,6 +20,7 @@ import { sanitizeDonationAttribution } from "@/lib/attribution/sanitize";
 import { inferLocaleFromRequest } from "@/lib/preferred-lang";
 import { resolveGuestDonor } from "@/lib/users/resolve-guest-donor";
 import { istanbulDateKeysToUtcRange } from "@/lib/admin/istanbul-calendar";
+import { donorAccountStatus } from "@/lib/dashboard/donor-account";
 
 // GET /api/donations - Get all donations (admin) or user's donations
 export async function GET(request: NextRequest) {
@@ -120,7 +121,8 @@ export async function GET(request: NextRequest) {
     const donations = await prisma.donation.findMany({
       where,
       include: {
-        donor: { select: { id: true, name: true, email: true, image: true } },
+        // password and the account count only feed donorAccountStatus below; they are never sent.
+        donor: { select: { id: true, name: true, email: true, image: true, password: true, _count: { select: { accounts: true } } } },
         items: { include: { campaign: { select: { id: true, title: true, images: true } } } },
         categoryItems: { include: { category: { select: { id: true, name: true } } } },
         comments: { orderBy: { createdAt: "desc" }, take: 1 },
@@ -140,7 +142,9 @@ export async function GET(request: NextRequest) {
       // current create path sets CARD or PAYPAL. Default to CARD on read so
       // table cells / receipts never render blank.
       paymentMethod: donation.paymentMethod ?? "CARD",
-      donor: donation.donor,
+      donor: donation.donor
+        ? { id: donation.donor.id, name: donation.donor.name, email: donation.donor.email, image: donation.donor.image, accountStatus: donorAccountStatus(donation.donor) }
+        : donation.donor,
       campaigns: donation.items.map((item) => ({ id: item.campaign.id, title: item.campaign.title, images: item.campaign.images })),
       categories: (donation.categoryItems ?? []).map((ci) => ({ id: ci.category.id, name: ci.category.name })),
       referral: donation.referral ? { id: donation.referral.id, code: donation.referral.code, name: donation.referral.name } : null,

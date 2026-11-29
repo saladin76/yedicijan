@@ -61,6 +61,7 @@ import {
 } from "@/lib/dashboard/istanbul-client-date";
 import { DonationTableCountryColumn } from "@/components/dashboard/DonationTableCountryColumn";
 import { DonationSourceBadge } from "@/components/dashboard/DonationSourceBadge";
+import { DonationGatewayBadge } from "@/components/dashboard/DonationGatewayBadge";
 import { DonationsFilterActions } from "@/components/dashboard/DonationsFilterActions";
 import { getCountryDisplayNameFromCode } from "@/lib/dashboard/country-display-name";
 import { DashboardPieLegendByValue } from "@/components/dashboard/DashboardPieLegend";
@@ -873,6 +874,7 @@ export default function ReferralAnalyticsPage() {
                       <th className="text-right py-1.5 px-2 font-semibold text-slate-700 min-w-[100px] max-w-[130px]">الدولة</th>
                       <th className="text-right py-1.5 px-2 font-semibold text-slate-700 whitespace-nowrap">التبرع</th>
                       <th className="text-right py-1.5 px-2 font-semibold text-slate-700">الحالة</th>
+                      <th className="text-right py-1.5 px-2 font-semibold text-slate-700">البوابة</th>
                       <th className="text-right py-1.5 px-2 font-semibold text-slate-700 whitespace-nowrap">دعم الفريق</th>
                       <th className="text-right py-1.5 px-2 font-semibold text-slate-700 whitespace-nowrap">مصدر التبرع</th>
                       <th className="text-right py-1.5 px-2 font-semibold text-slate-700 max-w-[110px]">المشروع / الفئة</th>
@@ -882,17 +884,17 @@ export default function ReferralAnalyticsPage() {
                   <tbody>
                     {donationsLoading && donations.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center">
+                        <td colSpan={9} className="py-12 text-center">
                           <Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-400" />
                         </td>
                       </tr>
                     ) : !donationsFetchedOnce ? (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center text-slate-500">جاري التحميل...</td>
+                        <td colSpan={9} className="py-12 text-center text-slate-500">جاري التحميل...</td>
                       </tr>
                     ) : donations.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center text-slate-500">لا توجد تبرعات تطابق التصفية</td>
+                        <td colSpan={9} className="py-12 text-center text-slate-500">لا توجد تبرعات تطابق التصفية</td>
                       </tr>
                     ) : (
                       donations.map((d) => (
@@ -946,6 +948,9 @@ export default function ReferralAnalyticsPage() {
                                   : "معلق"}
                               </span>
                             )}
+                          </td>
+                          <td className="py-1.5 px-2">
+                            <DonationGatewayBadge donation={d} onOpen={() => openDonationDetails("payment", d)} />
                           </td>
                           <td className="py-1.5 px-2 font-medium text-slate-800" dir="ltr">
                             {(d.teamSupport ?? 0) > 0 ? <span dir="ltr">{formatMoney(d.teamSupport ?? 0, d.currency, (d.totalAmount && (d.amountUSD != null)) ? ((d.teamSupport ?? 0) / d.totalAmount) * d.amountUSD : undefined)}</span> : <span className="text-slate-500">—</span>}

@@ -97,7 +97,10 @@ function DashboardContent({
     return DASHBOARD_NAV_GROUPS
       .map((section) => ({
         group: section.group,
-        items: section.items.filter((item) => (!item.adminOnly || u.role === "ADMIN") && userHasDashboardPermission(u, item.key)),
+        items: section.items.filter((item) =>
+          (!item.adminOnly || u.role === "ADMIN") &&
+          (item.anyPermissions || [item.key]).some((key) => userHasDashboardPermission(u, key)),
+        ),
       }))
       .filter((s) => s.items.length > 0);
   }, [session?.user]);
@@ -140,16 +143,18 @@ function DashboardContent({
     const setInbox = (n: number) =>
       setNavCounts((prev) => (prev.inboxUnread === n ? prev : { ...prev, inboxUnread: n }));
 
+    let running = false;
     const run = async () => {
+      if (running || document.hidden) return;
+      running = true;
       try {
-        const res = await fetch('/api/admin/messages/unread-count', { cache: 'no-store' });
-        if (!res.ok) { if (!cancelled) setInbox(0); return; }
+        const res = await fetch('/api/admin/messages/unread-count', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+        if (!res.ok) return;
         const data = await res.json();
-        // ok:false means the count failed server-side; show no badge rather than a false "0 left".
-        if (!cancelled) setInbox(data?.ok === false ? 0 : Number(data?.count ?? 0));
-      } catch {
-        if (!cancelled) setInbox(0);
-      }
+        // Failed reads must not replace the last confirmed badge with a false zero (Minber al-Aqsa).
+        if (!cancelled && data?.ok !== false && Number.isFinite(Number(data?.count))) setInbox(Number(data.count));
+      } catch { /* Retain the last confirmed count while disconnected. */ }
+      finally { running = false; }
     };
 
     run();
@@ -201,16 +206,33 @@ function DashboardContent({
     run();
     const timer = setInterval(run, 30000);
     window.addEventListener('whatsapp-inbox-updated', run);
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', run);
     return () => {
       cancelled = true;
       clearInterval(timer);
       window.removeEventListener('whatsapp-inbox-updated', run);
+      window.removeEventListener('focus', run);
+      document.removeEventListener('visibilitychange', run);
     };
   }, [wantsWhatsappBadge]);
 
   // The unread total also shows in the tab title, so it is visible with the dashboard in the background.
   const whatsappUnread = navCounts.whatsappUnread ?? 0;
   useEffect(() => { setInboxTitleCount(whatsappUnread); }, [whatsappUnread]);
+
+  // Minber al-Aqsa: the phone drawer closes after a navigation and when the screen widens to desktop.
+  useEffect(() => { setIsSidebarOpen(false); }, [pathname]);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) setIsSidebarOpen(false); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  // Top-bar shortcuts (Minber al-Aqsa): site notifications for `logs`, the two inboxes for `messages`.
+  const canSeeSiteNotifications = Boolean(session?.user && userHasDashboardPermission(session.user, "logs"));
+  const canSeeInboxes = Boolean(session?.user && userHasDashboardPermission(session.user, "messages"));
 
   const closeSidebar = useCallback(() => setIsSidebarOpen(false), []);
   const openSearch = useCallback(() => { setIsSidebarOpen(false); setIsSearchOpen(true); }, []);
@@ -259,6 +281,12 @@ function DashboardContent({
           onOpenSidebar={() => setIsSidebarOpen(true)}
           onOpenSearch={openSearch}
           dir={dir}
+          sidebarOpen={isSidebarOpen}
+          showSiteNotifications={canSeeSiteNotifications}
+          showWhatsappInbox={canSeeInboxes && wantsWhatsappBadge}
+          whatsappInboxCount={whatsappUnread}
+          showGeneralInbox={canSeeInboxes && wantsInboxBadge}
+          generalInboxCount={navCounts.inboxUnread ?? 0}
         />
 
         {/* Content well. Pages own their own surfaces (Card, PageHeader, …) — the shell no

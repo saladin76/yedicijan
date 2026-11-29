@@ -666,6 +666,14 @@ export function ViewUserProfileDialog({
                 >
                   <MessageCircle className="w-3.5 h-3.5" /> واتساب
                 </Button>
+                {/* Minber al-Aqsa: every message sent to this donor, on every channel. */}
+                {canOpenConversations && (
+                  <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
+                    <Link href={`/dashboard/users/donors/${user.id}/communication`} onClick={() => onOpenChange(false)}>
+                      <Clock className="w-3.5 h-3.5" /> سجل الرسائل
+                    </Link>
+                  </Button>
+                )}
                 {/* Minber al-Aqsa #274: open this donor's WhatsApp conversation (the page finds it by phone). */}
                 {canOpenConversations && user.phone && (
                   <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
