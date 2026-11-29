@@ -26,7 +26,6 @@ import {
   Loader2,
   HandCoins,
   Percent,
-  Landmark,
   LayoutDashboard,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
@@ -82,6 +81,8 @@ import {
 } from "@/lib/dashboard/istanbul-client-date";
 import { DonationTableCountryColumn } from "@/components/dashboard/DonationTableCountryColumn";
 import { DonationSourceBadge } from "@/components/dashboard/DonationSourceBadge";
+import { DonationGatewayBadge } from "@/components/dashboard/DonationGatewayBadge";
+import { DonorAccountBadge } from "@/components/dashboard/DonorAccountBadge";
 import { DonationsFilterActions } from "@/components/dashboard/DonationsFilterActions";
 import { DonorSearchInput } from "@/components/dashboard/DonorSearchInput";
 import { getCountryDisplayNameFromCode } from "@/lib/dashboard/country-display-name";
@@ -144,7 +145,7 @@ interface DonationRow {
   conversionEventsSentAt?: string | null;
   conversionFailedEventsSentAt?: string | null;
   createdAt: string;
-  donor: { id: string; name: string | null; email: string };
+  donor: { id: string; name: string | null; email: string; accountStatus?: import("@/lib/dashboard/donor-account").DonorAccountStatus };
   donorCountryCode?: string | null;
   campaigns: { id: string; title: string }[];
   categories: { id: string; name: string }[];
@@ -1865,8 +1866,9 @@ export default function DashboardPage() {
                               onClick={() => d.donor?.id && openUserProfile(d.donor.id)}
                               className="text-right w-full max-w-[200px] rounded-md -mx-0.5 px-0.5 py-0 hover:bg-slate-100/80 transition-colors cursor-pointer border-0 bg-transparent"
                             >
-                              <p className="font-medium text-slate-900">
-                                {d.donor?.name || "—"}
+                              <p className="font-medium text-slate-900 flex items-center gap-1">
+                                <span className="truncate">{d.donor?.name || "—"}</span>
+                                {d.donor && <DonorAccountBadge status={d.donor.accountStatus} />}
                               </p>
                               {d.donor?.email && (
                                 <p className="text-[10px] text-slate-500 truncate max-w-[160px]">
@@ -1912,35 +1914,8 @@ export default function DashboardPage() {
                             )}
                           </td>
                           <td className="py-2.5 px-3">
-                            {d.provider === "PAYFOR" ? (
-                              <button
-                                type="button"
-                                onClick={() => openDonationDetails("payment", d)}
-                                className="inline-flex items-center rounded hover:opacity-80 hover:scale-[1.03] active:scale-95 transition-all"
-                                title="عرض تفاصيل بوابة الدفع"
-                              >
-                                <span className="inline-flex items-center">
-                                  <img
-                                    src="/ziraat.jpg"
-                                    alt="PayFor"
-                                    className="h-8 w-auto max-w-[72px] object-contain rounded"
-                                  />
-                                </span>
-                              </button>
-                            ) : d.provider === "BANK_TRANSFER" ? (
-                              <span
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-brand/10 text-brand"
-                                title="تبرع عبر تحويل بنكي — مستورد من كشف الحساب"
-                              >
-                                <Landmark className="w-3 h-3" />
-                                تحويل بنكي
-                              </span>
-                            ) : d.provider ? (
-                              // Any other stored gateway (incl. historical rows) — shown as recorded.
-                              <span className="text-slate-500 text-xs">{d.provider}</span>
-                            ) : (
-                              <span className="text-slate-400 text-xs">—</span>
-                            )}
+                            {/* Minber al-Aqsa's gateway badge: Albaraka now shows its logo and opens the same popup as PayFor. */}
+                            <DonationGatewayBadge donation={d} onOpen={() => openDonationDetails("payment", d)} />
                           </td>
                           <td className="py-2.5 px-3 font-medium text-slate-800" dir="rtl">
                             {(d.teamSupport ?? 0) > 0 ? (

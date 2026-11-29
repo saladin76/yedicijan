@@ -3,6 +3,8 @@ import type { NavIconName } from "./nav-icons";
 
 export type DashboardNavItem = {
   key: DashboardPermissionKey;
+  /** Shown when the user holds any of these keys (Minber al-Aqsa); defaults to [key]. */
+  anyPermissions?: DashboardPermissionKey[];
   title: string;
   href: string;
   /** Rendered in the sidebar and the command palette. */
@@ -161,6 +163,7 @@ export const DASHBOARD_PERMISSION_ROWS: {
   { key: "slides", group: "الحملات والمحتوى", title: "الشرائح" },
   { key: "ticker", group: "الحملات والمحتوى", title: "شريط التبرعات" },
   { key: "waqf", group: "الحملات والمحتوى", title: "الصناديق الوقفية" },
+  { key: "siteContent", group: "الحملات والمحتوى", title: "محتوى الموقع" },
   // Group was "التشغيل / التواصل"; التشغيل no longer exists, so these two are plain التواصل.
   { key: "templates", group: "التواصل", title: "قوالب البريد والمحفّزات" },
   // The outbound send log page is gone; `messages` now grants the inbox and the per-channel

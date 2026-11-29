@@ -11,6 +11,10 @@ export const DASHBOARD_PERMISSION_KEYS = [
   "generalSettings", "platformConnectionsTest", "platformConnectionsManage",
   "platformConnectionsAdmin", "archiveUpload", "archiveDelete", "archiveAnalyze",
   "archiveDocuments", "donationsEdit", "reportsExport",
+  // Site content (from Minber al-Aqsa): urgent banners, FAQs, major projects, quick donation,
+  // home layout, certificates and the SEO hub. One key for the group, the way "blog" already
+  // covers both posts and their categories.
+  "siteContent",
 ] as const;
 export type DashboardPermissionKey = (typeof DASHBOARD_PERMISSION_KEYS)[number];
 
@@ -112,10 +116,33 @@ const PATH_RULES: { prefix: string; key: DashboardPermissionKey }[] = [
   // The bot token page. Without its own rule it fell through to the "/dashboard → revenue"
   // catch-all, so a staffer with revenue access opened a page whose API is admin-only.
   { prefix: "/dashboard/telegram", key: "platformConnectionsAdmin" },
+  // Pages ported from Minber al-Aqsa. Without their own rules each fell through to the
+  // "/dashboard → revenue" catch-all, so the guard demanded `revenue` while the sidebar entry and
+  // the API check another key.
+  { prefix: "/dashboard/google-analytics", key: "platformConnections" },
+  { prefix: "/dashboard/marketing/google-search", key: "platformConnections" },
+  { prefix: "/dashboard/notifications", key: "logs" },
+  { prefix: "/dashboard/cart-settings", key: "campaigns" },
+  { prefix: "/dashboard/content/campaigns", key: "campaigns" },
+  { prefix: "/dashboard/content/categories", key: "categories" },
+  { prefix: "/dashboard/content/blog", key: "blog" },
+  { prefix: "/dashboard/content/super-categories", key: "siteContent" },
+  { prefix: "/dashboard/content/urgent-banners", key: "siteContent" },
+  { prefix: "/dashboard/content/faqs", key: "siteContent" },
+  { prefix: "/dashboard/editorial-planner", key: "blog" },
+  { prefix: "/dashboard/seo-pages", key: "siteContent" },
+  { prefix: "/dashboard/super-categories", key: "siteContent" },
+  { prefix: "/dashboard/faqs", key: "siteContent" },
+  { prefix: "/dashboard/urgent-banners", key: "siteContent" },
+  { prefix: "/dashboard/quick-donation", key: "siteContent" },
+  { prefix: "/dashboard/homepage-layout", key: "siteContent" },
+  { prefix: "/dashboard/certificates", key: "siteContent" },
   { prefix: "/dashboard", key: "revenue" },
 ];
 export function pathToDashboardPermission(pathname: string): DashboardPermissionKey | null {
   if (!pathname.startsWith("/dashboard")) return null;
+  // A donor's message history is communication data, not donor management (Minber al-Aqsa).
+  if (/^\/dashboard\/users\/donors\/[^/]+\/communication(?:\/|$)/.test(pathname)) return "messages";
   for (const rule of [...PATH_RULES].sort((a, b) => b.prefix.length - a.prefix.length)) {
     if (pathname === rule.prefix || pathname.startsWith(rule.prefix + "/")) return rule.key;
   }
@@ -127,7 +154,13 @@ export function userCanEnterDashboard(user: UserLike | undefined): boolean {
 /** One check for "may this user open this dashboard page" — the route guard and the
  *  first-allowed-page redirect both use it, so they can never disagree. */
 export function userCanOpenDashboardPath(user: UserLike | undefined, pathname: string): boolean {
-  const key = pathToDashboardPermission(pathname.replace(/\/$/, "") || "/dashboard");
+  const path = pathname.replace(/\/$/, "") || "/dashboard";
+  // The SEO hub and the editorial planner serve every content team (Minber al-Aqsa).
+  if (path === "/dashboard/seo-pages")
+    return (["siteContent", "blog", "campaigns", "categories"] as const).some((k) => userHasDashboardPermission(user, k));
+  if (path === "/dashboard/editorial-planner")
+    return userHasDashboardPermission(user, "siteContent") || userHasDashboardPermission(user, "blog");
+  const key = pathToDashboardPermission(path);
   return !key || userHasDashboardPermission(user, key);
 }
 export function sessionHasDashboardPermission(session: Session | null, key: DashboardPermissionKey): boolean {

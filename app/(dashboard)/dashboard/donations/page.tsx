@@ -49,6 +49,7 @@ import { ar } from 'date-fns/locale';
 import { Link, useRouter } from "@/i18n/routing";
 import { toast } from 'react-hot-toast';
 import DonationCountryFlag from '@/components/DonationCountryFlag';
+import { DonorAccountBadge } from '@/components/dashboard/DonorAccountBadge';
 
 interface Donation {
   id: string;
@@ -66,6 +67,7 @@ interface Donation {
     name: string;
     email: string;
     image: string;
+    accountStatus?: import("@/lib/dashboard/donor-account").DonorAccountStatus;
   };
   status: 'ACTIVE' | 'INACTIVE';
   paymentMethod: string | null;
@@ -318,7 +320,7 @@ export default function DonationsPage() {
     </div>
   )}
   <div>
-    <p className="text-sm font-medium">{donation.donor.name}</p>
+    <p className="text-sm font-medium flex items-center gap-1">{donation.donor.name}<DonorAccountBadge status={donation.donor.accountStatus} /></p>
     <p className="text-xs text-gray-500">{donation.donor.email}</p>
   </div>
 </div>

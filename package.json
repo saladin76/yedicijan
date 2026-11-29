@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:integration-settings": "rm -rf .integration-test-build && tsc -p tsconfig.integration-tests.json && node --test .integration-test-build/tests/integration-settings/*.test.js",
+    "test:content-editors": "node --import tsx --test tests/content-editor/*.test.ts",
     "typecheck:communication-runtime": "tsc -p tsconfig.communication-runtime.json",
     "typecheck:integration-release": "tsc -p tsconfig.integration-release.json",
     "preflight:integration-settings": "prisma generate --schema prisma/integration-settings.schema.prisma && tsx scripts/preflight-integration-settings.ts",
