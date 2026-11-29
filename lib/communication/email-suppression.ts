@@ -57,6 +57,14 @@ export async function suppressEmailRecipient(
       data: { emailNotifications: false },
     });
 
+    // Minber al-Aqsa #271: a WhatsApp STOP is kept in consentSource as well; an e-mail unsubscribe must
+    // not erase it. Yedicihan records the STOP as "meta-whatsapp-…" (see webhook-service). E-mail stays
+    // blocked by emailOptIn=false and the suppression list either way.
+    const current = await Promise.resolve()
+      .then(() => prisma.donorCommunicationProfile.findUnique({ where: { userId: user.id }, select: { consentSource: true } }))
+      .catch(() => null);
+    const keepsWhatsappStop = Boolean(current?.consentSource?.startsWith("meta-whatsapp"));
+
     // The profile is the audience layer's source of truth; upsert because a
     // donor who never opened the dashboard may not have one yet.
     await prisma.donorCommunicationProfile
@@ -75,7 +83,7 @@ export async function suppressEmailRecipient(
         update: {
           emailOptIn: false,
           ...(isComplaint ? { doNotContact: true } : {}),
-          consentSource: `elastic-email:${reason}`,
+          ...(keepsWhatsappStop ? {} : { consentSource: `elastic-email:${reason}` }),
           lastConsentAt: new Date(),
         },
       })
