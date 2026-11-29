@@ -11,6 +11,8 @@ import { sendDonationServerConversions } from "@/lib/tracking/donation-conversio
 import { upsertProfileForUser } from "@/lib/communication/donor-communication-profile-service";
 import { sendAutomaticEmailMessage, sendAutomaticWhatsappMessage, resolveMetaTemplateMapping, type AutomaticOutcome } from "@/lib/communication/automatic-message-dispatcher";
 import { listSenders } from "@/lib/communication/sender-service";
+import { localizeDonationFailureLinks } from "@/lib/templates/localize-donation-failure-link";
+import { loadSenderRoutingSnapshot, resolveSenderFromSnapshot, type SenderResolution, type SenderRoutingSnapshot } from "@/lib/communication/sender-resolution";
 import { getActiveCommunicationRuntimeBundle } from "@/lib/communication/runtime-config";
 import type { CommunicationPurposeId } from "@/lib/communication/communication-runtime-types";
 import type { SupportedLocale } from "@/lib/locales";
@@ -23,6 +25,28 @@ interface DispatchResult { triggers: number; emailsSent: number; whatsappSent: n
 export interface TriggerSendConfig {
   emailIdentity: string | null;
   whatsappSender: { id: string | null; phoneNumberId: string | null } | null;
+  /**
+   * Minber al-Aqsa's sender-routing snapshots, read once per run. Only the ported delivery-retry service
+   * routes through these (resolveTriggerSender); Yedicihan's own trigger sends still use the two fields above.
+   */
+  email?: SenderRoutingSnapshot | null;
+  whatsapp?: SenderRoutingSnapshot | null;
+}
+
+/** The per-recipient sender decision (Minber al-Aqsa): the recipient's locale and the message's purpose. */
+export function resolveTriggerSender(
+  config: TriggerSendConfig,
+  channel: "EMAIL" | "WHATSAPP",
+  request: { locale?: string | null; country?: string | null; purpose?: CommunicationPurposeId },
+): SenderResolution {
+  const snapshot = channel === "EMAIL" ? config.email : config.whatsapp;
+  if (!snapshot) return { ok: false, reason: "NO_SENDER_AVAILABLE" };
+  return resolveSenderFromSnapshot(snapshot, {
+    locale: request.locale ?? null,
+    country: request.country ?? null,
+    purpose: request.purpose ?? "TRANSACTIONAL",
+    template: channel === "WHATSAPP",
+  });
 }
 
 /**
@@ -30,7 +54,12 @@ export interface TriggerSendConfig {
  * resolve this a single time and reuse it across hundreds of recipients.
  */
 export async function resolveTriggerSendConfig(): Promise<TriggerSendConfig> {
-  const [senders, runtime] = await Promise.all([listSenders().catch(() => []), getActiveCommunicationRuntimeBundle()]);
+  const [senders, runtime, email, whatsapp] = await Promise.all([
+    listSenders().catch(() => []),
+    getActiveCommunicationRuntimeBundle(),
+    loadSenderRoutingSnapshot("EMAIL").catch(() => null),
+    loadSenderRoutingSnapshot("WHATSAPP").catch(() => null),
+  ]);
   const emailSenderRow = senders.find((sender) => sender.channel === "EMAIL" && sender.enabled)?.senderEmail ?? null;
   const emailIdentity = emailSenderRow || (runtime.elasticEmail.configured ? runtime.elasticEmail.values.senderEmail : null);
   const metaSenderRow = senders.find((sender) => sender.channel === "WHATSAPP" && sender.enabled && sender.phoneNumberId);
@@ -39,7 +68,7 @@ export async function resolveTriggerSendConfig(): Promise<TriggerSendConfig> {
     : runtime.meta.configured
       ? { id: null, phoneNumberId: runtime.meta.values.defaultPhoneNumberId }
       : null;
-  return { emailIdentity, whatsappSender };
+  return { emailIdentity, whatsappSender, email, whatsapp };
 }
 
 export type TriggerSendOutcome = { channel: "EMAIL" | "WHATSAPP"; outcome: AutomaticOutcome; reason?: string };
@@ -61,7 +90,8 @@ export async function sendTriggerMessage(
     const tpl = await prisma.emailTemplate.findUnique({ where: { id: trigger.templateId } });
     if (!tpl) return null;
     const variant = resolveEmailVariant(tpl, locale);
-    const html = await renderEmailHtml(variant.document as TReaderDocument, ctx);
+    // Minber al-Aqsa: a stored /donation-failed link follows the recipient's language.
+    const html = localizeDonationFailureLinks(await renderEmailHtml(variant.document as TReaderDocument, ctx, locale), locale);
     const subject = renderEmailSubject(variant.subject, ctx);
     const response = await sendAutomaticEmailMessage({ triggerEvent: event, templateId: tpl.id, templateName: tpl.name, locale, recipientUserId: ctx.user.id, recipientName: ctx.user.name || null, recipientEmail: ctx.user.email ?? null, renderedSubject: subject, renderedBody: html, senderEmail: config.emailIdentity, variables, donationId, purpose: opts.purpose });
     return { channel: "EMAIL", outcome: response.outcome, reason: response.reason };
@@ -71,8 +101,8 @@ export async function sendTriggerMessage(
     const tpl = await prisma.whatsappTemplate.findUnique({ where: { id: trigger.templateId } });
     if (!tpl) return null;
     const variant = resolveWhatsappBody(tpl, locale);
-    const body = mergeText(variant.body, ctx);
-    const response = await sendAutomaticWhatsappMessage({ triggerEvent: event, templateId: tpl.id, templateName: tpl.name, locale, recipientUserId: ctx.user.id, recipientName: ctx.user.name || null, recipientPhone: ctx.user.phone ?? null, renderedBody: body, metaTemplate: resolveMetaTemplateMapping(tpl, locale), sender: config.whatsappSender, variables, donationId, purpose: opts.purpose });
+    const body = localizeDonationFailureLinks(mergeText(variant.body, ctx), locale);
+    const response = await sendAutomaticWhatsappMessage({ triggerEvent: event, templateId: tpl.id, templateName: tpl.name, locale, recipientUserId: ctx.user.id, recipientName: ctx.user.name || null, recipientPhone: ctx.user.phone ?? null, renderedBody: body, metaTemplate: await resolveMetaTemplateMapping(tpl, locale), sender: config.whatsappSender, variables, donationId, purpose: opts.purpose });
     return { channel: "WHATSAPP", outcome: response.outcome, reason: response.reason };
   }
 

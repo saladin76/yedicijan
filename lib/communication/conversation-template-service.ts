@@ -2,98 +2,121 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { createDeliveryRecord, markDeliveryStatus } from "./delivery-log-service";
-import { conversationSender, phoneVariants } from "./conversation-reply-service";
+import { parseConversationId } from "./conversation-service";
+import { phoneMatchVariants, normalizePhoneE164 } from "./phone";
+import { loadSenderRoutingSnapshot, resolveSenderFromSnapshot } from "./sender-resolution";
 import { sendPreparedDelivery } from "./provider-router";
 
 /**
- * Sending an approved template from a WhatsApp conversation (ported from Minber al-Aqsa #269): after
- * WhatsApp's 24-hour window only an approved template may start the conversation again. Same safeguards
- * as a reply (do-not-contact first, the conversation's own number).
- *
- * Yedicihan adaptations:
- *  - the approved Meta mapping is Yedicihan's own `resolveMetaTemplateMapping` (one language per template row);
- *  - Yedicihan sends Meta templates without parameters (as its automatic messages do), so a template whose
- *    text or header needs a value (a {{variable}}, or an image/video/document header) is refused as
- *    TEMPLATE_NEEDS_DATA and not offered, never guessed;
- *  - Yedicihan's WhatsApp marketing is opt-in (campaigns go only to whatsappOptIn profiles): a MARKETING
- *    template goes only to a number whose profile opted in and is not unsubscribed; service templates stay allowed.
+ * Sending an approved template from a conversation (owner, 2026-11-20): after WhatsApp's 24-hour window
+ * only an approved template may start the conversation again. Same safeguards as a reply (do-not-contact,
+ * the conversation's own number), same template machinery as the automatic messages (the approved
+ * language version in that number's account, variables filled from the schema Meta approved). A template
+ * that needs data a conversation does not have (a donation's details, for instance) is refused, not guessed.
  */
 export type ConversationTemplateResult =
   | { ok: true; deliveryId: string; providerMessageId: string | null }
   | { ok: false; reason: string; detail?: string | null };
 
-type TemplateRow = {
-  id: string; provider: string | null; approvalStatus: string | null; language: string | null; externalTemplateId: string | null;
-  name: string | null; body: string | null; category: string | null; header: unknown; translations: unknown;
-};
-const TEMPLATE_SELECT = { id: true, provider: true, approvalStatus: true, language: true, externalTemplateId: true, name: true, body: true, category: true, header: true, translations: true } as const;
+type SenderRow = { id: string; phoneNumberId?: string | null; enabled?: boolean; status?: string; channel?: string } & Record<string, unknown>;
+type TemplateRow = { id: string; provider: string | null; name: string | null; body: string | null; variables: unknown; header: unknown; translations: unknown };
 
-const VARIABLE = /\{\{\s*[^}]+\}\}/;
-/** True when Meta would need a parameter this conversation cannot supply. */
-export function templateNeedsData(tpl: { body?: string | null; header?: unknown }): boolean {
-  if (VARIABLE.test(String(tpl.body ?? ""))) return true;
-  const h = tpl.header && typeof tpl.header === "object" ? (tpl.header as { type?: unknown; text?: unknown }) : null;
-  if (!h) return false;
-  const type = String(h.type ?? "").toLowerCase();
-  if (type && type !== "text" && type !== "none") return true; // image / video / document / location headers carry a value
-  return VARIABLE.test(String(h.text ?? ""));
+async function conversationSender(conversationId: string): Promise<{ ok: true; to: string; senderId: string | null; resolvedSenderId: string | null; phoneNumberId: string; businessAccountId: string | null } | { ok: false; reason: string }> {
+  const { senderId, phone } = parseConversationId(conversationId);
+  const to = normalizePhoneE164(phone);
+  if (!to) return { ok: false, reason: "INVALID_RECIPIENT" };
+  let policyUnavailable = false;
+  const blocked = await prisma.donorCommunicationProfile
+    .findFirst({ where: { phone: { in: phoneMatchVariants(to) }, doNotContact: true }, select: { id: true } })
+    .catch(() => { policyUnavailable = true; return null; });
+  if (policyUnavailable) return { ok: false, reason: "CONTACT_POLICY_UNAVAILABLE" };
+  if (blocked) return { ok: false, reason: "DO_NOT_CONTACT" };
+  const snapshot = await loadSenderRoutingSnapshot("WHATSAPP");
+  const known = (senderId ? snapshot.raw.get(senderId) : null) as SenderRow | null | undefined;
+  if (senderId && !known) return { ok: false, reason: "CONVERSATION_SENDER_NOT_FOUND" };
+  if (known && (!known.enabled || known.status !== "ACTIVE" || known.channel !== "WHATSAPP")) return { ok: false, reason: "CONVERSATION_SENDER_UNAVAILABLE" };
+  let resolvedSenderId: string | null = known?.id ?? null;
+  let phoneNumberId: string | null = known?.phoneNumberId ?? null;
+  let account: SenderRow | null = known ?? null;
+  if (!known) {
+    const routed = resolveSenderFromSnapshot(snapshot, { purpose: "UTILITY" });
+    if (!routed.ok) return { ok: false, reason: routed.reason };
+    resolvedSenderId = routed.sender.id;
+    phoneNumberId = routed.sender.phoneNumberId;
+    account = routed.sender as unknown as SenderRow;
+  }
+  if (!phoneNumberId) return { ok: false, reason: "META_SENDER_MISSING_PHONE_NUMBER_ID" };
+  const waba = account?.businessAccountId ?? account?.wabaId ?? null;
+  return { ok: true, to, senderId, resolvedSenderId, phoneNumberId, businessAccountId: typeof waba === "string" && waba ? waba : null };
 }
 
-/** Marketing needs an opt-in (Yedicihan's rule). An unreadable profile counts as not opted in. */
-async function marketingAllowed(to: string): Promise<boolean> {
+/**
+ * Marketing on WhatsApp: blocked by an explicit STOP (any "meta-whatsapp…" source), and — Yedicihan's rule —
+ * allowed only for a profile that opted in (whatsappOptIn). An unreadable or missing profile counts as not opted in.
+ */
+async function marketingOptedOut(to: string): Promise<boolean> {
+  const { isWhatsappExplicitlyUnsubscribed, hasWhatsappOptIn } = await import("./campaign-audience-accounting");
   const rows = await prisma.donorCommunicationProfile
-    .findMany({ where: { phone: { in: phoneVariants(to) } }, select: { whatsappOptIn: true, doNotContact: true }, take: 5 })
+    .findMany({ where: { phone: { in: phoneMatchVariants(to) } }, select: { consentSource: true, whatsappOptIn: true }, take: 5 })
     .catch(() => null);
-  if (rows === null) return false;
-  return rows.some((row) => row.whatsappOptIn && !row.doNotContact);
+  if (rows === null || rows.length === 0) return true;
+  return rows.some((row) => isWhatsappExplicitlyUnsubscribed(row)) || !rows.some((row) => hasWhatsappOptIn(row));
 }
-const isMarketing = (tpl: TemplateRow) => String(tpl.category ?? "").toUpperCase() === "MARKETING";
 
 function localizedBody(tpl: TemplateRow, locale: string | null | undefined): string {
   const t = tpl.translations && typeof tpl.translations === "object" ? (tpl.translations as Record<string, { body?: unknown }>)[locale ?? ""] : undefined;
   return String((typeof t?.body === "string" && t.body.trim() ? t.body : tpl.body) ?? "");
 }
 
-/** Approved templates this conversation can be sent, in the conversation's language first. */
-export async function conversationTemplates(conversationId: string, locale: string): Promise<{ ok: true; templates: Array<{ id: string; name: string; language: string; preview: string }> } | { ok: false; reason: string }> {
+const fill = (text: string, values: Record<string, string>) => text.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (m, key: string) => values[key] ?? m);
+
+/** Approved templates this conversation's number can send, in the conversation's language first. */
+export async function conversationTemplates(conversationId: string, locale: string, name: string | null): Promise<{ ok: true; templates: Array<{ id: string; name: string; language: string; preview: string }> } | { ok: false; reason: string }> {
   const sender = await conversationSender(conversationId);
   if (!sender.ok) return sender;
   const { resolveMetaTemplateMapping } = await import("./automatic-message-dispatcher");
-  const rows = (await prisma.whatsappTemplate.findMany({ select: TEMPLATE_SELECT, take: 200 })) as unknown as TemplateRow[];
-  const marketingOk = await marketingAllowed(sender.to);
+  const rows = (await prisma.whatsappTemplate.findMany({ select: { id: true, provider: true, name: true, body: true, variables: true, header: true, translations: true }, take: 200 })) as unknown as TemplateRow[];
+  const values = { "user.name": name?.trim() || "", "user.phone": sender.to };
+  const optedOut = await marketingOptedOut(sender.to);
   const out: Array<{ id: string; name: string; language: string; preview: string }> = [];
   for (const tpl of rows) {
-    const mapping = resolveMetaTemplateMapping(tpl, locale);
+    const mapping = await resolveMetaTemplateMapping(tpl, locale, sender.businessAccountId).catch(() => null);
     if (!mapping) continue;
-    if (templateNeedsData(tpl)) continue;
-    if (isMarketing(tpl) && !marketingOk) continue;
-    out.push({ id: tpl.id, name: String(tpl.name ?? mapping.name), language: mapping.language, preview: localizedBody(tpl, mapping.language).slice(0, 600) });
+    if (mapping.category === "MARKETING" && optedOut) continue;
+    out.push({ id: tpl.id, name: String(tpl.name ?? mapping.name), language: mapping.language, preview: fill(localizedBody(tpl, mapping.resolvedLocale), values).slice(0, 600) });
   }
   out.sort((a, b) => Number(!a.language.startsWith(locale)) - Number(!b.language.startsWith(locale)) || a.name.localeCompare(b.name));
   return { ok: true, templates: out };
 }
 
-export async function sendConversationTemplate(conversationId: string, templateId: string, locale: string, actor?: { actorId?: string | null } | null): Promise<ConversationTemplateResult> {
+export async function sendConversationTemplate(conversationId: string, templateId: string, locale: string, name: string | null, actor?: { actorId?: string | null } | null): Promise<ConversationTemplateResult> {
   if (!/^[a-f0-9]{24}$/i.test(templateId)) return { ok: false, reason: "INVALID_TEMPLATE" };
   const sender = await conversationSender(conversationId);
   if (!sender.ok) return sender;
-  const tpl = (await prisma.whatsappTemplate.findUnique({ where: { id: templateId }, select: TEMPLATE_SELECT })) as unknown as TemplateRow | null;
+  const tpl = (await prisma.whatsappTemplate.findUnique({ where: { id: templateId }, select: { id: true, provider: true, name: true, body: true, variables: true, header: true, translations: true } })) as unknown as TemplateRow | null;
   if (!tpl) return { ok: false, reason: "TEMPLATE_NOT_FOUND" };
   const { resolveMetaTemplateMapping } = await import("./automatic-message-dispatcher");
-  const mapping = resolveMetaTemplateMapping(tpl, locale);
+  const mapping = await resolveMetaTemplateMapping(tpl, locale, sender.businessAccountId);
   if (!mapping) return { ok: false, reason: "TEMPLATE_NOT_APPROVED" };
-  if (templateNeedsData(tpl)) return { ok: false, reason: "TEMPLATE_NEEDS_DATA" };
-  if (isMarketing(tpl) && !(await marketingAllowed(sender.to))) return { ok: false, reason: "MARKETING_OPTED_OUT" };
-  const renderedBody = localizedBody(tpl, mapping.language);
-  const created = await createDeliveryRecord({
-    channel: "WHATSAPP", provider: "META_WHATSAPP", origin: "MANUAL", purpose: isMarketing(tpl) ? "MARKETING" : "UTILITY",
-    recipientPhone: sender.to, renderedBody, templateName: mapping.name, templateId: tpl.id, senderId: sender.senderId,
-    locale: mapping.language, createdBy: actor?.actorId ?? null, status: "RENDERED",
+  /* A donor who pressed STOP has whatsappOptIn=false: no marketing template, ever; service templates stay allowed. */
+  if (mapping.category === "MARKETING" && await marketingOptedOut(sender.to)) return { ok: false, reason: "MARKETING_OPTED_OUT" };
+  const values = { "user.name": name?.trim() || "", "user.phone": sender.to };
+  const { buildMetaComponents } = await import("./providers/meta-whatsapp/parameters");
+  const built = buildMetaComponents({
+    componentsSchema: mapping.componentsSchema, values, positionalNames: mapping.positionalNames, scopedNames: mapping.scopedNames,
+    headerMediaUrl: mapping.headerMediaUrl, headerMediaFilename: mapping.headerMediaFilename, headerLocation: mapping.headerLocation,
   });
+  if (!built.ok) return { ok: false, reason: "TEMPLATE_NEEDS_DATA", detail: built.detail ?? null };
+  const renderedBody = fill(localizedBody(tpl, mapping.resolvedLocale), values);
+  const created = await createDeliveryRecord({
+    channel: "WHATSAPP", provider: "META_WHATSAPP", origin: "MANUAL", purpose: mapping.category === "MARKETING" ? "MARKETING" : "UTILITY",
+    recipientPhone: sender.to, renderedBody, templateName: mapping.name, templateId: tpl.id, senderId: sender.resolvedSenderId,
+    createdBy: actor?.actorId ?? null, status: "RENDERED",
+  } as unknown as Parameters<typeof createDeliveryRecord>[0]);
   if (!created.ok) return { ok: false, reason: "ARCHIVE_FAILED" };
   const res = await sendPreparedDelivery({
     channel: "WHATSAPP", sender: { provider: "META_WHATSAPP", phoneNumberId: sender.phoneNumberId }, to: sender.to,
-    templateName: mapping.name, languageCode: mapping.language,
+    templateName: mapping.name, languageCode: mapping.language, components: built.components,
   });
   if (!res.ok) {
     await markDeliveryStatus(created.data.id, "FAILED", { errorMessage: res.detail ? `${res.reason} — ${res.detail}` : res.reason });

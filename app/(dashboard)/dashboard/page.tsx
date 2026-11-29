@@ -83,6 +83,7 @@ import { DonationTableCountryColumn } from "@/components/dashboard/DonationTable
 import { DonationSourceBadge } from "@/components/dashboard/DonationSourceBadge";
 import { DonationGatewayBadge } from "@/components/dashboard/DonationGatewayBadge";
 import { DonorAccountBadge } from "@/components/dashboard/DonorAccountBadge";
+import { dt } from "@/lib/dashboard/i18n";
 import { DonationsFilterActions } from "@/components/dashboard/DonationsFilterActions";
 import { DonorSearchInput } from "@/components/dashboard/DonorSearchInput";
 import { getCountryDisplayNameFromCode } from "@/lib/dashboard/country-display-name";
@@ -367,6 +368,32 @@ export default function DashboardPage() {
     if (!v || !v.mine || !window.confirm(`حذف العرض «${v.name}»؟`)) return;
     await fetch(`/api/admin/dashboard-views?id=${v.id}`, { method: "DELETE" }).catch(() => undefined);
     setActiveViewId(""); loadViews();
+  };
+  /**
+   * Minber al-Aqsa #283: opens a new campaign whose smart audience carries the filters that exist on both
+   * sides; the rest is listed. Yedicihan has no donation-type filter, and its status filter defaults to "all".
+   */
+  const campaignForResult = () => {
+    const list = (v: string) => (v && v !== "all" ? v.split(",").filter((x) => x && x !== "__unset") : []);
+    const kept: string[] = [], dropped: string[] = [];
+    const filters: Record<string, unknown> = {};
+    const countries = list(donationCountryFilter).map((c) => c.toUpperCase()); if (countries.length) { filters.countries = countries; kept.push(dt("الدولة")); }
+    const locales = list(donationLocaleFilter); if (locales.length) { filters.locales = locales; kept.push(dt("اللغة")); }
+    const sources = list(donationSourceFilter).filter((x) => x !== "unknown"); if (sources.length) { filters.sourceChannels = sources; kept.push(dt("مصدر التبرع")); }
+    let projects = list(selectedCampaign);
+    const categoryIds = list(selectedCategory);
+    if (!projects.length && categoryIds.length) {
+      projects = campaigns.filter((c) => categoryIds.some((cid) => c.categoryIds?.includes(cid) || c.categoryId === cid)).map((c) => c.id);
+      if (projects.length) kept.push(dt("الفئة (بمشاريعها)"));
+    } else if (projects.length) kept.push(dt("المشروع"));
+    if (projects.length) filters.projectIds = projects;
+    const days: Partial<Record<ChartPeriod, number>> = { day: 1, yesterday: 2, week: 7, month: 31, year: 366 };
+    const span = chartPeriod === "custom" && dateFrom ? Math.max(1, Math.ceil((Date.now() - new Date(dateFrom).getTime()) / 864e5)) : days[chartPeriod];
+    if (span) { filters.donatedWithinDays = span; kept.push(dt("تبرّع خلال آخر {0} يوماً", [span])); }
+    if (donationProviderFilter !== "all") dropped.push(dt("بوابة الدفع"));
+    if (donationsStatusFilter !== "all") dropped.push(dt("حالة التبرع"));
+    const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ filters, kept, dropped }))));
+    window.location.assign(`/dashboard/communication/campaigns/new?audience=${encodeURIComponent(payload)}`);
   };
   const [countryOptions, setCountryOptions] = useState<{ code: string; count: number }[]>([]);
   const [countryUnsetCount, setCountryUnsetCount] = useState(0);
@@ -1617,6 +1644,8 @@ export default function DashboardPage() {
     </select>
     <button type="button" onClick={() => void saveView()} className="h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-100">💾 حفظ الفلاتر</button>
     {savedViews.find((x) => x.id === activeViewId)?.mine ? <button type="button" onClick={() => void deleteView()} className="h-8 rounded px-2 text-slate-500 hover:text-red-600">حذف العرض</button> : null}
+    <span className="flex-1" />
+    <button type="button" onClick={campaignForResult} className="h-8 rounded bg-emerald-700 px-3 font-bold text-white">📣 حملة لمتبرعي هذه النتيجة</button>
   </div>
 
 

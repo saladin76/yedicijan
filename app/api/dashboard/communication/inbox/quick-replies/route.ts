@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 /**
- * Team-shared quick replies for the WhatsApp conversations page (ported from Minber al-Aqsa #265), per language
+ * Team-shared quick replies for the WhatsApp conversations page (owner, 2026-11-19), per language
  * (ar / tr / fr / en, or "all"). Stored in InboxQuickReply; anyone who can open the inbox can use, add and remove them.
  */
 const LANGS = new Set(["ar", "tr", "fr", "en", "all"]);

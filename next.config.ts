@@ -106,6 +106,20 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["@usewaypoint/email-builder"],
   compiler: { removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false },
+  // Minber al-Aqsa #261: voice notes need browser microphone permission on the WhatsApp conversation pages.
+  // Yedicihan sends no site-wide Permissions-Policy, so these two rules only make the policy explicit there.
+  async headers() {
+    return [
+      {
+        source: "/dashboard/communication/inbox/:path*",
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), browsing-topics=()" }],
+      },
+      {
+        source: "/dashboard/communication/conversations/:path*",
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), browsing-topics=()" }],
+      },
+    ];
+  },
   async redirects() {
     return [
       ...marketingRedirects.map(([source, destination]) => ({ source, destination, permanent: false })),

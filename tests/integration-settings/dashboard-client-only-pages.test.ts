@@ -6,6 +6,6 @@ test("security and communication-connections panels render in the browser only (
   const c = fs.readFileSync("app/(dashboard)/dashboard/platform-connections/communication/page.tsx", "utf8");
   assert.match(s, /from "\.\/ClientOnly"/); assert.match(c, /from "\.\/_components\/ClientOnly"/);
   for (const f of ["app/(dashboard)/dashboard/security/ClientOnly.tsx", "app/(dashboard)/dashboard/platform-connections/communication/_components/ClientOnly.tsx"]) {
-    const t = fs.readFileSync(f, "utf8"); assert.match(t, /^"use client";/); assert.equal((t.match(/ssr: false/g) ?? []).length, 1, f); // Yedicihan: one panel on each page
+    const t = fs.readFileSync(f, "utf8"); assert.match(t, /^"use client";/); assert.equal((t.match(/ssr: false/g) ?? []).length, f.includes("security") ? 1 : 2, f); // Yedicihan: the emergency switch alone on security; Minber's two panels on communication
   }
 });

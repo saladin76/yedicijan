@@ -35,8 +35,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const select = { id: true, channel: true, status: true, templateName: true, renderedSubject: true, errorMessage: true, providerMessageId: true, createdAt: true } as const;
     const [deliveries, legacy] = await Promise.all([
       prisma.communicationDelivery.findMany({ where: { recipientUserId: id, ...(channel ? { channel } : {}), ...historyBefore(cursor, "delivery") }, select: { ...select, sentAt: true, deliveredAt: true, readAt: true, openedAt: true, clickedAt: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51 }),
-      // Yedicihan's legacy SentMessage log has no SMS channel, so an SMS filter reads nothing from it.
-      channel === "SMS" ? Promise.resolve([]) : prisma.sentMessage.findMany({ where: { recipientUserId: id, ...(channel === "EMAIL" || channel === "WHATSAPP" ? { channel } : {}), ...historyBefore(cursor, "legacy") }, select, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51 }),
+      prisma.sentMessage.findMany({ where: { recipientUserId: id, ...(channel === "EMAIL" || channel === "WHATSAPP" || channel === "SMS" ? { channel } : {}), ...historyBefore(cursor, "legacy") }, select, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51 }),
     ]);
     const page = historyPage([
       ...deliveries.map((row) => ({ ...row, source: "delivery" as HistorySource })),

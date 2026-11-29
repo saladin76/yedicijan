@@ -25,7 +25,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const source = profile?.consentSource ?? "";
   const emailReason = source.startsWith("elastic-email:") ? source.slice("elastic-email:".length) : null;
-  const whatsappStopped = source === "meta-whatsapp-131050-stop";
+  // Any "meta-whatsapp…" source is a STOP: Yedicihan's older "meta-whatsapp-131050-stop" and Minber's "meta-whatsapp-inbound-opt-out".
+  const whatsappStopped = source.startsWith("meta-whatsapp");
   const undeliverable = await prisma.communicationDelivery
     .count({ where: { recipientUserId: id, channel: "WHATSAPP", status: "FAILED", errorMessage: { contains: "131026" } } })
     .catch(() => 0);

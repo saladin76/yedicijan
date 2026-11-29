@@ -25,11 +25,10 @@ test("no language keeps the configured sender; an explicit sender name always wi
   assert.equal(name(null), null);
   assert.equal(name(""), null);
   // #268: marketing campaigns keep the configured sender name; the localized name is for automatic messages.
-  assert.match(src, /senderName: input\.senderName\?\.trim\(\) \|\| \(input\.purpose === "MARKETING" \? null : institutionSenderName\(input\.locale\)\) \|\| input\.senderName,/);
-  assert.match(fs.readFileSync("lib/communication/provider-router.ts", "utf8"), /purpose: input\.purpose,\s*\}, bundle\.elasticEmail\)/);
-  assert.match(fs.readFileSync("lib/communication/campaign-send-executor.ts", "utf8"), /locale: recipient\.locale, purpose, subject/);
-  assert.match(fs.readFileSync("lib/communication/provider-router.ts", "utf8"), /locale: input\.locale,\s*purpose: input\.purpose,/);
-  assert.match(fs.readFileSync("lib/communication/automatic-message-dispatcher.ts", "utf8"), /html: input\.renderedBody,\s*locale: input\.locale,/);
-  assert.match(fs.readFileSync("lib/communication/campaign-send-executor.ts", "utf8"), /locale: recipient\.locale, purpose, subject: rendered\.subject/);
-  assert.match(fs.readFileSync("lib/communication/delivery-retry-service.ts", "utf8"), /html: row\.renderedBody,\s*locale: row\.locale,/);
+  // (Minber al-Aqsa's communication engine, ported to Yedicihan on 2026-11-29.)
+  assert.match(src, /senderName: input\.senderName\?\.trim\(\) \|\| \(input\.purpose === "MARKETING" \? null : institutionSenderName\(input\.locale\)\),/);
+  assert.match(fs.readFileSync("lib/communication/provider-router.ts", "utf8"), /purpose: input\.purpose,\s*locale: input\.locale,/);
+  assert.match(fs.readFileSync("lib/communication/campaign-send-executor.ts", "utf8"), /purpose, locale: recipient\.locale, channelName: campaignName/);
+  assert.match(fs.readFileSync("lib/communication/automatic-message-dispatcher.ts", "utf8"), /html: input\.renderedBody,\s*purpose: input\.purpose \?\? "TRANSACTIONAL",\s*locale: input\.locale,/);
+  assert.match(fs.readFileSync("lib/communication/delivery-retry-service.ts", "utf8"), /html: renderedBody, locale: row\.locale, purpose: row\.purpose as never \}/);
 });

@@ -9,9 +9,13 @@ import { integrationActorFromSession } from "@/lib/integration-settings/http";
 import { resolveCommunicationConnectionsPageAccess } from "@/lib/integration-settings/page-access";
 import { withActiveTestState } from "@/lib/integration-settings/safe-snapshot";
 import { getSchedulerStatus } from "@/lib/communication/scheduler-status";
-import { IntegrationSettingsManager } from "./_components/ClientOnly";
+import { IntegrationSettingsManager, SenderRoutingManager } from "./_components/ClientOnly";
+import { dashDir, dt } from "@/lib/dashboard/i18n";
+import Link from "next/link";
+import { Activity } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
-export const metadata = { title: "مزودو التواصل والإرسال | ربط المنصات والإرسال" };
+export const metadata = { get title() { return dt("مزودو التواصل والإرسال | ربط المنصات والإرسال"); } };
 export const dynamic = "force-dynamic";
 
 export default async function CommunicationConnectionsPage() {
@@ -38,15 +42,26 @@ export default async function CommunicationConnectionsPage() {
   ]);
 
   return (
-    // Same gutters as the sibling health/tracking pages — this one had none, so
+    // Same gutters as the sibling health/tracking pages  this one had none, so
     // the section's three pages sat at different insets.
-    <main className="space-y-4 p-4 sm:p-6" dir="rtl">
+    <main className="space-y-4 p-4 sm:p-6" dir={dashDir()}>
       <PageHeader
-        eyebrow="ربط المنصات والإرسال / المزودون"
-        title="مزودو التواصل والإرسال"
-        subtitle="إدارة بيانات واتساب والإيميل والرسائل القصيرة من مكان واحد، مع فصل فحص التكوين العامل عن اختبار التغييرات قبل اعتمادها."
+        eyebrow={dt("ربط المنصات والإرسال / المزودون")}
+        title={dt("مزودو التواصل والإرسال")}
+        subtitle={dt("إدارة بيانات واتساب والإيميل والرسائل القصيرة من مكان واحد، مع فصل فحص التكوين العامل عن اختبار التغييرات قبل اعتمادها.")}
+        actions={(
+          <Button variant="outline" asChild>
+            <Link href="/dashboard/platform-connections/health">
+              <Activity className="me-2 h-4 w-4" />{dt("فحص صحة الاتصالات")}
+            </Link>
+          </Button>
+        )}
       />
       <IntegrationSettingsManager initialProviders={initialProviders} permissions={permissions} scheduler={scheduler} />
+      {/* Senders and routing sit with the providers because they are the same question one level up:
+          the provider says HOW a message leaves, the sender says which of our numbers it leaves from.
+          Kept behind the manage permission  repointing a sender changes what donors see. */}
+      {permissions.canManage && <SenderRoutingManager />}
     </main>
   );
 }
