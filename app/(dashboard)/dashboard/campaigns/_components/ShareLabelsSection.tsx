@@ -39,6 +39,10 @@ export type ShareLabelsSectionRef = {
 
 interface Props {
   initialConfig?: ShareLabelsConfig | null;
+  /** Minber al-Aqsa content editor: told when the operator changes a value. */
+  onDirty?: () => void;
+  /** Minber al-Aqsa passes the editor's language; Yedicihan shows every language row as before. */
+  activeLocale?: ShareLabelLocale;
 }
 
 type RowState = Record<ShareLabelLocale, { singular: string; plural: string }>;
@@ -56,7 +60,7 @@ function buildInitialRows(cfg: ShareLabelsConfig | null | undefined): RowState {
 }
 
 export const ShareLabelsSection = forwardRef<ShareLabelsSectionRef, Props>(
-  function ShareLabelsSection({ initialConfig }, ref) {
+  function ShareLabelsSection({ initialConfig, onDirty }, ref) {
     const [rows, setRows] = useState<RowState>(() => buildInitialRows(initialConfig));
 
     const stableKey = useMemo(() => JSON.stringify(initialConfig ?? null), [initialConfig]);
@@ -71,6 +75,7 @@ export const ShareLabelsSection = forwardRef<ShareLabelsSectionRef, Props>(
     }));
 
     const update = (locale: ShareLabelLocale, key: "singular" | "plural", value: string) => {
+      onDirty?.();
       setRows((prev) => ({ ...prev, [locale]: { ...prev[locale], [key]: value } }));
     };
 

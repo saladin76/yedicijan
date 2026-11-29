@@ -21,7 +21,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { toast } from "react-hot-toast";
-import { Award, Pencil, Trash2, Plus, Loader2 } from "lucide-react";
+import { Award, Pencil, Trash2, Plus, Loader2, ListFilter, Users } from "lucide-react";
+import { DonorListsManager } from "./_components/DonorListsManager";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { cn } from "@/lib/utils";
 import type { BadgeCriteriaType } from "@/lib/badge-criteria";
@@ -102,6 +103,7 @@ export default function BadgesPage() {
   });
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"lists" | "criteria">("criteria");
 
   const loadBadges = async () => {
     try {
@@ -216,14 +218,25 @@ export default function BadgesPage() {
           title="الشارات (مجموعات المستخدمين)"
           description="إنشاء وتعديل شارات حسب معايير التبرع (مبلغ، فترة، عدد)"
           icon={Award}
-          actions={
+          actions={activeTab === "criteria" ? (
             <Button onClick={openCreate} className="gap-2">
               <Plus className="w-4 h-4" />
               شارة جديدة
             </Button>
-          }
+          ) : undefined}
         />
 
+        {/* Minber al-Aqsa: donor contact lists beside the donation-based badges. */}
+        <div role="tablist" aria-label="أنواع تصنيفات المتبرعين" className="flex flex-wrap gap-2 border-b pb-3">
+          <button type="button" role="tab" aria-selected={activeTab === "criteria"} onClick={() => setActiveTab("criteria")} className={"rounded-lg px-4 py-2 text-sm font-semibold transition-colors " + (activeTab === "criteria" ? "bg-brand text-white" : "border bg-white text-slate-600 hover:bg-slate-50")}>
+            <ListFilter className="me-2 inline h-4 w-4" />الشارات
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === "lists"} onClick={() => setActiveTab("lists")} className={"rounded-lg px-4 py-2 text-sm font-semibold transition-colors " + (activeTab === "lists" ? "bg-brand text-white" : "border bg-white text-slate-600 hover:bg-slate-50")}>
+            <Users className="me-2 inline h-4 w-4" />قوائم المتبرعين
+          </button>
+        </div>
+        {activeTab === "lists" ? <DonorListsManager /> : (
+        <>
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
@@ -282,6 +295,8 @@ export default function BadgesPage() {
               </Card>
             ))}
           </div>
+        )}
+        </>
         )}
       </div>
 

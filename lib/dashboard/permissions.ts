@@ -12,7 +12,7 @@ export const DASHBOARD_PERMISSION_KEYS = [
   "platformConnectionsAdmin", "archiveUpload", "archiveDelete", "archiveAnalyze",
   "archiveDocuments", "donationsEdit", "reportsExport",
   // Site content (from Minber al-Aqsa): urgent banners, FAQs, major projects, quick donation,
-  // home layout, certificates and the SEO hub. One key for the group, the way "blog" already
+  // and the SEO hub. One key for the group, the way "blog" already
   // covers both posts and their categories.
   "siteContent",
 ] as const;
@@ -135,8 +135,6 @@ const PATH_RULES: { prefix: string; key: DashboardPermissionKey }[] = [
   { prefix: "/dashboard/faqs", key: "siteContent" },
   { prefix: "/dashboard/urgent-banners", key: "siteContent" },
   { prefix: "/dashboard/quick-donation", key: "siteContent" },
-  { prefix: "/dashboard/homepage-layout", key: "siteContent" },
-  { prefix: "/dashboard/certificates", key: "siteContent" },
   { prefix: "/dashboard", key: "revenue" },
 ];
 export function pathToDashboardPermission(pathname: string): DashboardPermissionKey | null {

@@ -425,11 +425,14 @@ export function buildPageMetadata(
     image?: string;
     keywords?: string[];
     type?: "website" | "article";
+    /** Minber al-Aqsa (page SEO): optional image alt text and alternates; both default to the previous behaviour. */
+    imageAlt?: string;
+    alternates?: { canonical: string; languages: Record<string, string> };
   }
 ): Metadata {
   const seo = LOCALE_SEO[locale as Locale] ?? LOCALE_SEO.en;
   const image = overrides.image ?? OG_IMAGE;
-  const alternates = buildHreflang(overrides.path, locale);
+  const alternates = overrides.alternates ?? buildHreflang(overrides.path, locale);
 
   // Every page title ends with the site name exactly once, in the page's own language.
   const title = overrides.title.includes(seo.siteName) ? overrides.title : `${overrides.title} | ${seo.siteName}`;
@@ -445,7 +448,7 @@ export function buildPageMetadata(
       siteName: seo.siteName,
       locale: OG_LOCALE_MAP[locale as Locale] ?? "en_US",
       type: overrides.type ?? "website",
-      images: [{ url: image, width: 1200, height: 630, alt: overrides.title }],
+      images: [{ url: image, width: 1200, height: 630, alt: overrides.imageAlt || overrides.title }],
     },
     twitter: {
       card: "summary_large_image",

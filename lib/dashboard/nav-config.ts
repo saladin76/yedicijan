@@ -59,6 +59,13 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
       // PUBLIC site renders, so leaving them unlinked meant no one could edit live UI.
       { key: "slides", title: "الشرائح", href: "/dashboard/slides", icon: "images", keywords: ["slides", "slider", "hero"] },
       { key: "ticker", title: "شريط التبرعات", href: "/dashboard/ticker", icon: "ticket", keywords: ["ticker", "marquee"] },
+      // Minber al-Aqsa content pages (port 2; dashboard side only — Yedicihan's public pages do not read them yet).
+      { key: "siteContent", title: "المشاريع الكبرى", href: "/dashboard/super-categories", icon: "layers", keywords: ["super", "category", "programme", "landing", "أقسام", "برنامج"] },
+      { key: "siteContent", title: "الأسئلة الشائعة", href: "/dashboard/faqs", icon: "helpCircle", keywords: ["faq", "أسئلة", "questions", "help"] },
+      { key: "siteContent", title: "البانرات", href: "/dashboard/urgent-banners", icon: "alertTriangle", keywords: ["urgent", "banner", "banners", "emergency", "طوارئ", "بانر", "عاجل"] },
+      { key: "siteContent", anyPermissions: ["siteContent", "blog", "campaigns", "categories"], title: "مركز SEO والترجمات", href: "/dashboard/seo-pages", icon: "globe", keywords: ["seo", "editorial", "translation", "metadata", "ترجمة", "فهرسة", "بحث"] },
+      { key: "campaigns", title: "إعدادات السلة", href: "/dashboard/cart-settings", icon: "shoppingCart", keywords: ["cart", "basket", "السلة", "team", "support", "upsell"] },
+      { key: "siteContent", title: "التبرع السريع", href: "/dashboard/quick-donation", icon: "heartHandshake", keywords: ["quick", "donation", "amounts", "سريع", "مبالغ"] },
       { key: "waqf", title: "الصناديق الوقفية", href: "/dashboard/waqf", icon: "infinity", keywords: ["waqf", "funds", "وقف", "صناديق"] },
     ],
   },
@@ -107,6 +114,8 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
       // pages left are the ones that configure something: pixels, providers, and the health check.
       { key: "platformConnections", title: "بكسلات التتبع", href: "/dashboard/platform-connections/tracking", icon: "radar", keywords: ["pixels", "meta", "tiktok", "snap"] },
       { key: "platformConnections", title: "مزودو التواصل والإرسال", href: "/dashboard/platform-connections/communication", icon: "server", keywords: ["providers", "twilio", "smtp", "whatsapp"] },
+      { key: "platformConnections", title: "تحليلات Google Analytics", href: "/dashboard/google-analytics", icon: "barChart", keywords: ["google analytics", "ga4", "visitors", "traffic", "تحليلات", "زوار"] },
+      { key: "platformConnections", title: "إدارة Google Search", href: "/dashboard/marketing/google-search", icon: "target", keywords: ["google ads", "search", "keywords", "جوجل", "كلمات"] },
       { key: "platformConnections", title: "فحص الاتصال", href: "/dashboard/platform-connections/health", icon: "heartPulse", keywords: ["health", "status", "diagnostics"] },
       // Holds the bot token, so it needs the same grant as managing provider credentials;
       // the page rule in permissions.ts and this entry use the same key.

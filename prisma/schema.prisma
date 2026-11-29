@@ -266,6 +266,41 @@ model Category {
   subscriptionCategoryItems SubscriptionCategoryItem[]
   translations           CategoryTranslation[]
   cartItems              CartItem[]
+  // Minber al-Aqsa port 2 (additive)
+  pageTemplate String?
+  heroImage    String?
+  heroVideoUrl String?
+  heroLead     String?
+  ctaLabel     String?
+  statDoneValue Int?
+  statDoneLabel String?
+  statGoalValue Int?
+  statGoalLabel String?
+  projectsTitle String?
+  donateToCategory    Boolean @default(false)
+  donateCampaignId    String? @db.ObjectId
+  donateTitle         String?
+  donateNote          String?
+  suggestedAmounts    Int[]   @default([])
+  suggestedByCurrency Json?
+  achievementsTitle   String?
+  achievementVideoIds String[] @db.ObjectId
+  values    CategoryValue[]
+  infoCards CategoryInfoCard[]
+  editorVersion             String?
+  editorReviews             Json?
+  imageAlt                  String?
+  metaTitle                 String?
+  metaDescription           String?
+  previousSlugs             String[]                   @default([])
+  slugChanges               Json?
+  seoKeyword                String?
+  ogTitle                   String?
+  ogDescription             String?
+  ogImage                   String?
+  seoNoIndex                String?
+  faqContent                String?
+  navigationVisible         Boolean?                   @default(true)
 }
 
 model CategoryTranslation {
@@ -282,6 +317,24 @@ model CategoryTranslation {
   slug        String?
 
   category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  // Minber al-Aqsa port 2 (additive)
+  heroLead          String?
+  ctaLabel          String?
+  statDoneLabel     String?
+  statGoalLabel     String?
+  projectsTitle     String?
+  donateTitle       String?
+  donateNote        String?
+  achievementsTitle String?
+  imageAlt        String?
+  metaTitle       String?
+  metaDescription String?
+  seoKeyword      String?
+  ogTitle         String?
+  ogDescription   String?
+  ogImage         String?
+  seoNoIndex      String?
+  faqContent      String?
 
   @@unique([categoryId, locale])
 }
@@ -385,6 +438,21 @@ model Campaign {
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  // Minber al-Aqsa port 2 (additive)
+  editorArchived Boolean? @default(false)
+  editorVersion  String?
+  editorReviews  Json?
+  imageAlt       String?
+  seoTitle       String?
+  seoDescription String?
+  seoKeyword     String?
+  ogTitle        String?
+  ogDescription  String?
+  ogImage        String?
+  seoNoIndex     String?
+  faqContent     String?
+  previousSlugs String[] @default([])
+  slugChanges Json?
 }
 
 model CampaignTranslation {
@@ -405,6 +473,16 @@ model CampaignTranslation {
   slug        String?
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // Minber al-Aqsa port 2 (additive)
+  imageAlt       String?
+  seoTitle       String?
+  seoDescription String?
+  seoKeyword     String?
+  ogTitle        String?
+  ogDescription  String?
+  ogImage        String?
+  seoNoIndex     String?
+  faqContent     String?
 
   @@unique([campaignId, locale])
 }
@@ -750,6 +828,21 @@ model Post {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  // Minber al-Aqsa port 2 (additive)
+  metaTitle       String?
+  metaDescription String?
+  seoKeywords     String[] @default([])
+  imageAlt        String?
+  editorVersion String?
+  editorReviews Json?
+  seoKeyword    String?
+  ogTitle       String?
+  ogDescription String?
+  ogImage       String?
+  seoNoIndex    String?
+  faqContent    String?
+  previousSlugs String[] @default([])
+  slugChanges Json?
 }
 
 model PostTranslation {
@@ -767,6 +860,17 @@ model PostTranslation {
   slug        String?
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  // Minber al-Aqsa port 2 (additive)
+  metaTitle       String?
+  metaDescription String?
+  seoKeywords     String[] @default([])
+  imageAlt        String?
+  seoKeyword    String?
+  ogTitle       String?
+  ogDescription String?
+  ogImage       String?
+  seoNoIndex    String?
+  faqContent    String?
 
   @@unique([postId, locale])
 }
@@ -1102,6 +1206,11 @@ model GlobalSettings {
   payforEnabled        Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
+  // Minber al-Aqsa port 2 (additive)
+  teamSupportEnabled   Boolean  @default(true)
+  cartUpsell           Json?
+  quickDonation        Json?
+  projectFilterOrder   Json?
 }
 
 /* ===================== MARKETING PLATFORM CONNECTIONS ===================== */
@@ -1885,4 +1994,488 @@ model TelegramBotSetting {
   allowedChatIds         String[] @default([])
   notificationsEnabled   Boolean  @default(true)
   updatedAt              DateTime @updatedAt
+}
+
+model GoogleSearchPlan {
+  workLeaseToken String?
+  workLeaseUntil DateTime?
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  connectionId String @db.ObjectId
+  title String
+  status String @default("DRAFT")
+  version Int @default(1)
+  request Json
+  proposal Json
+  evidence Json
+  resources Json?
+  lastError String?
+  automationEnabled Boolean @default(false)
+  automationPolicy Json?
+  lastReviewAt DateTime?
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([connectionId, createdAt])
+  @@index([automationEnabled, lastReviewAt])
+}
+
+model AiSuggestionTask {
+  id          String   @id @map("_id")
+  ownerId     String
+  permission  String
+  requestHash String
+  /// Null covers older tasks: require analytics permission conservatively on reads.
+  requiresAnalytics Boolean?
+  status      String   @default("QUEUED")
+  httpStatus  Int?
+  result      Json?
+  deadlineAt  DateTime
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([ownerId, status, deadlineAt], map: "content_editor_ownerId_status_deadlineAt")
+}
+
+model CampaignSlugRedirect {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  campaignId String   @db.ObjectId
+  locale     String
+  slug       String
+  createdAt  DateTime @default(now())
+
+  @@unique([locale, slug])
+  @@index([campaignId])
+}
+
+model ContentRouteReservation {
+  id String @id @map("_id")
+  kind String
+  contentId String @db.ObjectId
+  createdAt DateTime @default(now())
+}
+
+model ContentCreationRequest {
+  id String @id @map("_id")
+  kind String
+  contentId String @db.ObjectId
+  fingerprint String
+  createdAt DateTime @default(now())
+}
+
+model CategoryInfoCard {
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  categoryId String @db.ObjectId
+  /// Which of the drawn icons to show; see `CATEGORY_CARD_ICONS`.
+  icon       String @default("alert")
+  title      String
+  body       String
+  order      Int    @default(0)
+
+  category     Category                      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  translations CategoryInfoCardTranslation[]
+
+  @@index([categoryId, order])
+}
+
+model CategoryInfoCardTranslation {
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  cardId String @db.ObjectId
+  locale String
+  title  String
+  body   String
+
+  card CategoryInfoCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, locale])
+}
+
+model CategoryValue {
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  categoryId String @db.ObjectId
+  label      String
+  order      Int    @default(0)
+
+  category     Category                   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  translations CategoryValueTranslation[]
+
+  @@index([categoryId, order])
+}
+
+model CategoryValueTranslation {
+  id      String @id @default(auto()) @map("_id") @db.ObjectId
+  valueId String @db.ObjectId
+  locale  String
+  label   String
+
+  value CategoryValue @relation(fields: [valueId], references: [id], onDelete: Cascade)
+
+  @@unique([valueId, locale])
+}
+
+model EditorialJob {
+  priority Int @default(10)
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  key String @unique
+  kind String
+  status String @default("QUEUED")
+  locale String @default("ar")
+  sourceId String? @db.ObjectId
+  sourceRevision String?
+  targetRevision String?
+  fields Json?
+  result Json?
+  error String?
+  version String @default(uuid())
+  creationKey String @default(uuid())
+  resultContentId String? @db.ObjectId
+  attempts Int @default(0)
+  leaseToken String?
+  leaseUntil DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([status, priority, createdAt])
+  @@index([sourceId, locale])
+}
+
+model EditorialSettings {
+  leaseToken String?
+  leaseUntil DateTime?
+  id String @id @map("_id")
+  weeklyEnabled Boolean @default(true)
+  market String @default("")
+  updatedAt DateTime @updatedAt
+}
+
+model Faq {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  question String
+  answer   String
+  page     String?
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  translations FaqTranslation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([page, isActive, order])
+  editorVersion String?
+  editorReviews Json?
+  metaTitle String?
+  metaDescription String?
+  imageAlt String?
+  seoKeyword String?
+  ogTitle String?
+  ogDescription String?
+  ogImage String?
+  seoNoIndex String?
+  faqContent String?
+
+}
+
+model FaqTranslation {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  faqId    String @db.ObjectId
+  locale   String
+  question String
+  answer   String
+
+  faq Faq @relation(fields: [faqId], references: [id], onDelete: Cascade)
+
+  @@unique([faqId, locale])
+  metaTitle String?
+  metaDescription String?
+  imageAlt String?
+  seoKeyword String?
+  ogTitle String?
+  ogDescription String?
+  ogImage String?
+  seoNoIndex String?
+  faqContent String?
+
+}
+
+model ManagedPageSeo {
+  key String @id @map("_id")
+  overrides Json
+  version String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SuperCategory {
+  id   String @id @default(auto()) @map("_id") @db.ObjectId
+  slug String @unique
+
+  // ── Hero, Arabic master copy ──
+  title    String
+  subtitle String?
+  /// The paragraph under the heading.
+  intro    String?
+
+  /// The verse the page opens with. Always shown in Arabic, whatever the
+  /// edition  `verseTranslation` is the translation of the meaning and is what
+  /// changes per locale.
+  verseArabic      String?
+  verseTranslation String?
+  verseAttribution String?
+
+  // ── Customisation ──
+  heroImage        String?
+  /// Optional localized hero images; keys are enabled locales (ar/tr/en/fr).
+  heroImageLocales Json?
+  /// Use localized images when available, otherwise the shared hero image.
+  heroImageMode    String @default("shared")
+  /// The programme's wordmark. A locale may override it in its translation row
+  /// when the lockup is script-specific.
+  logoImage        String?
+  /// Hero ground, as a CSS colour. Everything else on the page is the site palette.
+  accentColor      String?
+  /// A film embedded in the hero beside the copy.
+  heroVideoId      String?
+  /// Locales the hero film is shown in; empty means every locale. An Arabic
+  /// recording with no subtitled cut should not be played at a reader who
+  /// cannot follow it.
+  heroVideoLocales String[] @default([])
+
+  ctaPrimaryLabel   String?
+  ctaPrimaryHref    String?
+  ctaSecondaryLabel String?
+  ctaSecondaryHref  String?
+  ctaTertiaryLabel  String?
+  ctaTertiaryHref   String?
+
+  // ── Search ──
+  metaTitle       String?
+  metaDescription String?
+
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  blocks       SuperCategoryBlock[]
+  items        SuperCategoryItem[]
+  translations SuperCategoryTranslation[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  editorVersion String?
+  editorReviews Json?
+  imageAlt      String?
+  seoKeyword    String?
+  ogTitle       String?
+  ogDescription String?
+  ogImage       String?
+  seoNoIndex    String?
+  faqContent    String?
+
+  @@index([isActive, order])
+  previousSlugs String[] @default([])
+  slugChanges Json?
+  @@index([previousSlugs])
+
+}
+
+model SuperCategoryTranslation {
+  id              String @id @default(auto()) @map("_id") @db.ObjectId
+  superCategoryId String @db.ObjectId
+  locale          String
+
+  title            String
+  subtitle         String?
+  intro            String?
+  verseTranslation String?
+  verseAttribution String?
+  /// Per-locale wordmark; falls back to the parent's when empty.
+  logoImage        String?
+
+  ctaPrimaryLabel   String?
+  ctaSecondaryLabel String?
+  ctaTertiaryLabel  String?
+
+  metaTitle       String?
+  metaDescription String?
+
+  superCategory SuperCategory @relation(fields: [superCategoryId], references: [id], onDelete: Cascade)
+  imageAlt      String?
+  seoKeyword    String?
+  ogTitle       String?
+  ogDescription String?
+  ogImage       String?
+  seoNoIndex    String?
+  faqContent    String?
+
+  @@unique([superCategoryId, locale])
+  slug String?
+
+}
+
+model SuperCategoryBlock {
+  id              String                 @id @default(auto()) @map("_id") @db.ObjectId
+  superCategoryId String                 @db.ObjectId
+  kind            SuperCategoryBlockKind
+
+  /// Anchor id, so a hero call to action can jump to this block.
+  anchor    String?
+  eyebrow   String?
+  title     String?
+  subtitle  String?
+  body      String?
+  linkLabel String?
+  linkUrl   String?
+  image     String?
+  /// `VIDEO` blocks only.
+  youtubeId String?
+  /// `PLAYLIST_EPISODES` blocks only  the playlist whose episodes are shown.
+  refId     String? @db.ObjectId
+  /// Caps how many linked items a grid block renders; null renders them all.
+  maxItems  Int?
+
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  translations  SuperCategoryBlockTranslation[]
+  superCategory SuperCategory                   @relation(fields: [superCategoryId], references: [id], onDelete: Cascade)
+
+  @@index([superCategoryId, order])
+}
+
+model SuperCategoryBlockTranslation {
+  id      String @id @default(auto()) @map("_id") @db.ObjectId
+  blockId String @db.ObjectId
+  locale  String
+
+  eyebrow   String?
+  title     String?
+  subtitle  String?
+  body      String?
+  linkLabel String?
+
+  block SuperCategoryBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+
+  @@unique([blockId, locale])
+}
+
+model SuperCategoryItem {
+  id              String                @id @default(auto()) @map("_id") @db.ObjectId
+  superCategoryId String                @db.ObjectId
+  kind            SuperCategoryItemKind
+  /// Id of the referenced Campaign / Post / Video / VideoPlaylist / Course /
+  /// Report / Booklet.
+  refId           String                @db.ObjectId
+  order           Int                   @default(0)
+
+  superCategory SuperCategory @relation(fields: [superCategoryId], references: [id], onDelete: Cascade)
+
+  @@unique([superCategoryId, kind, refId])
+  @@index([superCategoryId, kind, order])
+}
+
+model UrgentBanner {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  slug              String    @unique
+  title             String
+  description       String?
+  image             String?
+  ctaLabel          String?
+  ctaUrl            String?
+  campaignId        String?   @db.ObjectId
+  /// Price chips on the banner, USD; `amountLabels` names them in the same order.
+  suggestedAmounts  Int[]     @default([])
+  amountLabels      String[]  @default([])
+  /// The one-line strip above the photograph  a verse, a hadith, a slogan.
+  kicker            String?
+  ctaSecondaryLabel String?
+  ctaSecondaryUrl   String?
+  /// Where on the site it shows: `"<page>:<slot>"` pairs from
+  /// `lib/minbar/banner-placements.ts`. Empty = nowhere.
+  placements        String[]  @default([])
+  /// Look: `red` | `navy` | `gold` | `green`; copy on the `start` or `end` side.
+  tone              String    @default("red")
+  textSide          String    @default("start")
+  /// Sort order within a slot, ascending  set by drag-and-drop on the list.
+  priority          Int       @default(0)
+  locales           String[]  @default([])
+  startsAt          DateTime?
+  endsAt            DateTime?
+  isActive          Boolean   @default(true)
+
+  translations UrgentBannerTranslation[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  editorVersion String?
+  editorReviews Json?
+  imageAlt      String?
+
+  @@index([isActive, priority])
+}
+
+model UrgentBannerTranslation {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  urgentBannerId    String   @db.ObjectId
+  locale            String
+  title             String
+  description       String?
+  ctaLabel          String?
+  kicker            String?
+  ctaSecondaryLabel String?
+  amountLabels      String[] @default([])
+
+  urgentBanner UrgentBanner @relation(fields: [urgentBannerId], references: [id], onDelete: Cascade)
+  imageAlt     String?
+
+  @@unique([urgentBannerId, locale])
+}
+
+// Minber al-Aqsa port 2 (additive): enums for major projects.
+enum SuperCategoryBlockKind {
+  CAMPAIGNS
+  POSTS
+  VIDEOS
+  PLAYLISTS
+  COURSES
+  REPORTS
+  BOOKLETS
+  TEXT
+  VIDEO
+  PLAYLIST_EPISODES
+}
+
+enum SuperCategoryItemKind {
+  CAMPAIGN
+  POST
+  VIDEO
+  PLAYLIST
+  COURSE
+  REPORT
+  BOOKLET
+}
+
+
+model DonorContactList {
+  id          String                  @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  description String?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  contacts    DonorContactListEntry[]
+
+  @@index([updatedAt])
+}
+
+model DonorContactListEntry {
+  id              String           @id @default(auto()) @map("_id") @db.ObjectId
+  listId          String           @db.ObjectId
+  name            String
+  email           String?
+  phone           String?
+  normalizedEmail String?
+  normalizedPhone String?
+  createdAt       DateTime         @default(now())
+  list            DonorContactList @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@index([listId, createdAt])
+  @@index([listId, normalizedEmail])
+  @@index([listId, normalizedPhone])
 }

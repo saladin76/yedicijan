@@ -5,6 +5,7 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,8 @@ export type SuggestedTeamSupportSectionRef = {
 };
 
 type Props = {
+  /** Minber al-Aqsa (cart settings): receives the current payload whenever the inputs change. */
+  onValueChange?: (payload: SuggestedTeamSupportPayload | null) => void;
   initialConfig?: SuggestedTeamSupportConfig | null;
   /** Top-level label (Arabic) */
   label: string;
@@ -67,11 +70,26 @@ export const SuggestedTeamSupportSection = forwardRef<
   SuggestedTeamSupportSectionRef,
   Props
 >(function SuggestedTeamSupportSection(
-  { initialConfig, label, helpText, defaultPlaceholder, exceptionsLabel, exceptionsEmptyHint },
+  { initialConfig, label, helpText, defaultPlaceholder, exceptionsLabel, exceptionsEmptyHint, onValueChange },
   ref
 ) {
   const [amountsStr, setAmountsStr] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
+
+  // Minber al-Aqsa: report the value as it changes (used by /dashboard/cart-settings). Same payload as getPayload.
+  const notifyRef = useRef(onValueChange);
+  notifyRef.current = onValueChange;
+  useEffect(() => {
+    if (!notifyRef.current) return;
+    const amounts = parseAmountsInput(amountsStr);
+    const byCurrency: Record<string, number[]> = {};
+    for (const r of rows) {
+      const code = r.currency.trim().toUpperCase();
+      const arr = parseAmountsInput(r.amountsStr);
+      if (code && arr.length) byCurrency[code] = arr;
+    }
+    notifyRef.current(amounts.length || Object.keys(byCurrency).length ? { amounts, byCurrency } : null);
+  }, [amountsStr, rows]);
 
   const stableKey = useMemo(
     () => JSON.stringify(initialConfig ?? null),
