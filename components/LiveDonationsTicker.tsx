@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCurrency } from "@/context/CurrencyContext";
 import { formatNumber } from "@/hooks/formatNumber";
 import { getCurrency } from "@/hooks/useCampaignValue";
+import type { PublicTickerEntry } from "@/lib/donations/public-ticker-display";
 
 interface AmountRange {
   minAmount: number;
@@ -22,14 +23,21 @@ interface TickerConfig {
   amountRanges: AmountRange[];
   minIntervalSeconds: number;
   maxIntervalSeconds: number;
+  /** Present when the dashboard switched on a live source: masked real donations / registered members. */
+  entries?: PublicTickerEntry[];
 }
 
 interface DonationDisplay {
   name: string;
-  amount: number;
+  /** null = a registered member (no amount shown). */
+  amount: number | null;
+  /** The donation's own currency (live donations); configured display amounts are USD. */
+  currency?: string | null;
   categoryName: string | null;
   id: number;
 }
+
+const LIVE_REFRESH_MS = 10_000;
 
 const DISPLAY_MAX_MS = 5000;
 const EXIT_DURATION_MS = 280;
@@ -55,8 +63,19 @@ export default function LiveDonationsGlass() {
   const categoriesRef = useRef(categories);
   configRef.current = config;
   categoriesRef.current = categories;
+  // Live entries are refreshed without restarting the scheduler; each real donation is shown once.
+  const entriesRef = useRef<PublicTickerEntry[] | null>(null);
+  const seenDonationsRef = useRef(new Set<string>());
+  const communityIndexRef = useRef(0);
 
-  const formatMoney = (n: number) => {
+  const formatMoney = (n: number, currency?: string | null) => {
+    if (currency && currency !== "USD") {
+      try {
+        return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
+      } catch {
+        return `${n.toLocaleString(undefined, { maximumFractionDigits: 0 })} ${currency}`;
+      }
+    }
     const r = convertToCurrency(n);
     if (r?.convertedValue != null && r?.currency) {
       const sym =
@@ -119,6 +138,7 @@ export default function LiveDonationsGlass() {
           return;
         }
         const categoriesRes = await fetch(`/api/categories?locale=${locale}&limit=100`);
+        entriesRef.current = Array.isArray(data.entries) ? data.entries : null;
         setConfig(data);
 
         if (categoriesRes.ok) {
@@ -139,9 +159,35 @@ export default function LiveDonationsGlass() {
     fetchConfig();
   }, [locale]);
 
-  const generateRandomDonation = useCallback((): DonationDisplay => {
+  // Live sources: poll for new paid donations while the page is visible.
+  const live = Array.isArray(config?.entries);
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void fetch("/api/live-donation-ticker")
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (data?.id && Array.isArray(data.entries)) entriesRef.current = data.entries;
+        })
+        .catch(() => { /* keep the last entries */ });
+    }, LIVE_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [live]);
+
+  const generateRandomDonation = useCallback((): DonationDisplay | null => {
     const cfg = configRef.current;
     const cats = categoriesRef.current;
+    const entries = entriesRef.current;
+    if (entries) {
+      // Newest unseen real donation first; otherwise cycle through registered members' names.
+      const fresh = entries.find((entry) => entry.source === "DONATION" && !seenDonationsRef.current.has(entry.key));
+      const community = entries.filter((entry) => entry.source === "COMMUNITY");
+      const entry = fresh || (community.length ? community[communityIndexRef.current++ % community.length] : null);
+      if (fresh) seenDonationsRef.current.add(fresh.key);
+      if (!entry) return null;
+      return { name: entry.name, amount: entry.amount, currency: entry.currency, categoryName: null, id: ++idRef.current };
+    }
     if (!cfg) {
       return { name: "Anonymous", amount: 50, categoryName: null, id: ++idRef.current };
     }
@@ -253,11 +299,14 @@ export default function LiveDonationsGlass() {
                 <div className={cn("flex-1 min-w-0", isRTL ? "text-right" : "text-left")}>
                   <p className="text-xs text-gray-700 dark:text-gray-200 leading-snug">
                     <span className="font-semibold truncate block">{currentDonation.name}</span>
+                    {currentDonation.amount === null ? (
+                      <span className="text-gray-600 dark:text-gray-300">{t("communitySupporter")}</span>
+                    ) : (
                     <span className="text-gray-600 dark:text-gray-300">
                       {t("donated")}{" "}
                       <span className="font-semibold text-sky-600 dark:text-sky-400">
                       {
-                        formatMoney(currentDonation.amount)
+                        formatMoney(currentDonation.amount, currentDonation.currency)
                     }
                     {" "}
                       </span>
@@ -268,6 +317,7 @@ export default function LiveDonationsGlass() {
                         </>
                       ) : null}
                     </span>
+                    )}
                   </p>
                 </div>
 

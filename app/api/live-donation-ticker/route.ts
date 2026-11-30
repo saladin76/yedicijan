@@ -1,21 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import { swr, invalidatePublicCache } from "@/lib/server/swr-cache";
-import { PrismaClient } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../auth/[...nextauth]/options";
 import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { writeAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
-
-const globalForPrisma = global as unknown as { prisma: PrismaClient };
-const prisma = globalForPrisma.prisma || new PrismaClient();
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+import { prisma } from "@/lib/prisma";
+import { publicTickerEntries } from "@/lib/donations/public-ticker-feed";
+import { normalizeTickerDisplayNames } from "@/lib/donations/public-ticker-display";
 
 /**
- * GET: Fetch live donation ticker configuration
- * Returns the active ticker config with all settings
+ * GET: the active ticker for the public site, or the latest configuration for the dashboard (?view=admin).
+ *
+ * Public response (unchanged shape): { id, donorNames, amountRanges, minIntervalSeconds, maxIntervalSeconds },
+ * or { active: false } when no ticker is active. When a live source is switched on in the dashboard, the response
+ * also carries `entries`: masked names of the last 24 h's paid donations and/or registered members (no ids,
+ * contacts or full names). The configuration stays cached for 5 minutes (cleared by every dashboard change);
+ * the live entries for 5 seconds.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    if (request.nextUrl.searchParams.get("view") === "admin") {
+      const session = await getServerSession(authOptions);
+      const denied = requireAdminOrDashboardPermission(session, "ticker");
+      if (denied) return denied;
+
+      const config = await prisma.liveDonationTicker.findFirst({ orderBy: { updatedAt: "desc" } });
+      return config ? NextResponse.json(config) : NextResponse.json({ error: "No ticker configuration found" }, { status: 404 });
+    }
+
     // "No active ticker" is cached too: the homepage asks on every visit, and each miss cost a
     // database round trip (~0.3 s). A dashboard change clears the cache (POST/PATCH/DELETE).
     const config = await swr("live-donation-ticker", 300_000, async () => {
@@ -30,6 +42,8 @@ export async function GET() {
             amountRanges: ticker.amountRanges,
             minIntervalSeconds: ticker.minIntervalSeconds,
             maxIntervalSeconds: ticker.maxIntervalSeconds,
+            showRecentDonations: ticker.showRecentDonations === true,
+            showRegisteredNames: ticker.showRegisteredNames === true,
           }
         : null;
     });
@@ -38,7 +52,16 @@ export async function GET() {
     if (!config) {
       return NextResponse.json({ active: false });
     }
-    return NextResponse.json(config);
+    const { showRecentDonations, showRegisteredNames, ...publicConfig } = config;
+    if (!showRecentDonations && !showRegisteredNames) return NextResponse.json(publicConfig);
+    // Public entries contain server-masked names only; contacts and database ids stay private.
+    const entries = await swr(
+      `live-donation-ticker-entries:${showRecentDonations ? 1 : 0}${showRegisteredNames ? 1 : 0}`,
+      5_000,
+      () => publicTickerEntries(prisma, { showRecentDonations, showRegisteredNames }),
+      60_000,
+    );
+    return NextResponse.json({ ...publicConfig, entries });
   } catch (error) {
     console.error('Error fetching ticker config:', error);
     return NextResponse.json(
@@ -59,47 +82,32 @@ export async function POST(request: NextRequest) {
     if (denied) return denied;
 
     const data = await request.json();
-    const {
-      donorNames,
-      amountRanges,
-      minIntervalSeconds,
-      maxIntervalSeconds,
-      isActive = true,
-    } = data;
-
-    // Validate amount ranges
-    if (amountRanges && Array.isArray(amountRanges)) {
-      for (const range of amountRanges) {
-        if (!range.minAmount || !range.maxAmount || !range.probability || !range.label) {
-          return NextResponse.json(
-            { error: 'Invalid amount range format. Each range must have minAmount, maxAmount, probability, and label' },
-            { status: 400 }
-          );
-        }
-        if (range.minAmount >= range.maxAmount) {
-          return NextResponse.json(
-            { error: 'minAmount must be less than maxAmount' },
-            { status: 400 }
-          );
-        }
-      }
+    const { minIntervalSeconds, maxIntervalSeconds, donorNames, amountRanges, isActive = true, showRecentDonations = false, showRegisteredNames = false } = data;
+    if (typeof showRecentDonations !== "boolean" || typeof showRegisteredNames !== "boolean") return NextResponse.json({ error: "Invalid ticker source" }, { status: 400 });
+    const live = showRecentDonations || showRegisteredNames;
+    const timingError = validateTiming(minIntervalSeconds ?? 3, maxIntervalSeconds ?? 8);
+    if (timingError) return NextResponse.json({ error: timingError }, { status: 400 });
+    if (typeof isActive !== "boolean") {
+      return NextResponse.json({ error: "isActive must be a boolean" }, { status: 400 });
     }
+    const normalizedNames = live && Array.isArray(donorNames) && donorNames.length === 0 ? [] : normalizeTickerDisplayNames(donorNames);
+    const normalizedRanges = normalizeAmountRanges(amountRanges);
+    if ((donorNames !== undefined && !normalizedNames) || (!live && !normalizedNames?.length)) return NextResponse.json({ error: "Display names must be non-empty strings, at most 80 characters each, with no more than 100 entries" }, { status: 400 });
+    if ((amountRanges !== undefined && !normalizedRanges) || (!live && !normalizedRanges?.length)) return NextResponse.json({ error: "Add amount ranges whose probabilities total 100" }, { status: 400 });
 
-    // Deactivate all existing tickers
-    await prisma.liveDonationTicker.updateMany({
-      where: {},
-      data: { isActive: false }
-    });
-
-    // Create new ticker configuration
-    const ticker = await prisma.liveDonationTicker.create({
-      data: {
-        isActive,
-        donorNames: donorNames || [],
-        amountRanges: amountRanges || [],
-        minIntervalSeconds: minIntervalSeconds || 3,
-        maxIntervalSeconds: maxIntervalSeconds || 8,
-      }
+    // Keep the active configuration intact if creating its replacement fails.
+    const ticker = await prisma.$transaction(async (tx) => {
+      await tx.liveDonationTicker.updateMany({ where: {}, data: { isActive: false } });
+      return tx.liveDonationTicker.create({
+        data: {
+          isActive,
+          showRecentDonations, showRegisteredNames,
+          donorNames: normalizedNames || [],
+          amountRanges: normalizedRanges || [],
+          minIntervalSeconds: minIntervalSeconds ?? 3,
+          maxIntervalSeconds: maxIntervalSeconds ?? 8,
+        },
+      });
     });
 
     const actor = auditActorFromDashboardSession(session!);
@@ -113,7 +121,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(ticker, { status: 201 });
   } catch (error) {
-    console.error('Error creating ticker config:', error);
+    console.error('Error creating ticker config');
     return NextResponse.json(
       { error: 'Failed to create ticker configuration' },
       { status: 500 }
@@ -141,27 +149,63 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Validate amount ranges if provided
-    if (updates.amountRanges && Array.isArray(updates.amountRanges)) {
-      for (const range of updates.amountRanges) {
-        if (!range.minAmount || !range.maxAmount || !range.probability || !range.label) {
-          return NextResponse.json(
-            { error: 'Invalid amount range format' },
-            { status: 400 }
-          );
-        }
-        if (range.minAmount >= range.maxAmount) {
-          return NextResponse.json(
-            { error: 'minAmount must be less than maxAmount' },
-            { status: 400 }
-          );
-        }
-      }
+    const current = await prisma.liveDonationTicker.findUnique({
+      where: { id },
+      select: { showRecentDonations: true, showRegisteredNames: true, donorNames: true, amountRanges: true, minIntervalSeconds: true, maxIntervalSeconds: true },
+    });
+    if (!current) return NextResponse.json({ error: "Ticker configuration not found" }, { status: 404 });
+
+    const allowedUpdates: Record<string, unknown> = {};
+    for (const field of ["showRecentDonations", "showRegisteredNames"] as const) {
+      if (updates[field] !== undefined && typeof updates[field] !== "boolean") return NextResponse.json({ error: "Invalid ticker source" }, { status: 400 });
+      if (updates[field] !== undefined) allowedUpdates[field] = updates[field];
+    }
+    const live = (updates.showRecentDonations ?? current.showRecentDonations) || (updates.showRegisteredNames ?? current.showRegisteredNames);
+    if (typeof updates.isActive === "boolean") allowedUpdates.isActive = updates.isActive;
+    else if (updates.isActive !== undefined) return NextResponse.json({ error: "isActive must be a boolean" }, { status: 400 });
+    if (updates.donorNames !== undefined) {
+      const names = live && Array.isArray(updates.donorNames) && updates.donorNames.length === 0 ? [] : normalizeTickerDisplayNames(updates.donorNames);
+      if (!names || (!live && !names.length)) return NextResponse.json({ error: "Display names must be non-empty strings, at most 80 characters each, with no more than 100 entries" }, { status: 400 });
+      allowedUpdates.donorNames = names || [];
+    }
+    if (updates.amountRanges !== undefined) {
+      const ranges = normalizeAmountRanges(updates.amountRanges);
+      if (!ranges || (!live && !ranges.length)) return NextResponse.json({ error: "Add amount ranges whose probabilities total 100" }, { status: 400 });
+      allowedUpdates.amountRanges = ranges || [];
+    }
+    if (updates.minIntervalSeconds !== undefined) allowedUpdates.minIntervalSeconds = updates.minIntervalSeconds;
+    if (updates.maxIntervalSeconds !== undefined) allowedUpdates.maxIntervalSeconds = updates.maxIntervalSeconds;
+    const nextMin = Number.isInteger(allowedUpdates.minIntervalSeconds) ? Number(allowedUpdates.minIntervalSeconds) : undefined;
+    const nextMax = Number.isInteger(allowedUpdates.maxIntervalSeconds) ? Number(allowedUpdates.maxIntervalSeconds) : undefined;
+    if ((updates.minIntervalSeconds !== undefined && nextMin === undefined) || (updates.maxIntervalSeconds !== undefined && nextMax === undefined)) {
+      return NextResponse.json({ error: "Interval values must be whole numbers" }, { status: 400 });
+    }
+    const timingError = validateTiming(nextMin ?? current.minIntervalSeconds, nextMax ?? current.maxIntervalSeconds);
+    if (timingError) return NextResponse.json({ error: timingError }, { status: 400 });
+    const mergedNames = (allowedUpdates.donorNames as string[] | undefined) ?? current.donorNames;
+    if (!live && !mergedNames.length) return NextResponse.json({error:"Add display names or enable a live source"},{status:400});
+    const mergedRanges = (allowedUpdates.amountRanges as { probability: number }[] | undefined) ?? current.amountRanges;
+    if (!live && Math.abs(mergedRanges.reduce((sum, range) => sum + range.probability, 0) - 100) > 0.01) {
+      return NextResponse.json({ error: "Amount range probabilities must total 100" }, { status: 400 });
+    }
+    if (!Object.keys(allowedUpdates).length) {
+      return NextResponse.json({ error: "No supported settings were provided" }, { status: 400 });
     }
 
-    const ticker = await prisma.liveDonationTicker.update({
-      where: { id },
-      data: updates
+    const ticker = await prisma.$transaction(async (tx) => {
+      // There must be one active configuration at most. POST already enforces
+      // this; reactivating an older row through PATCH must preserve the same
+      // invariant so the public endpoint cannot switch between stale configs.
+      if (allowedUpdates.isActive === true) {
+        await tx.liveDonationTicker.updateMany({
+          where: { id: { not: id } },
+          data: { isActive: false },
+        });
+      }
+      return tx.liveDonationTicker.update({
+        where: { id },
+        data: allowedUpdates,
+      });
     });
 
     const actor = auditActorFromDashboardSession(session!);
@@ -175,12 +219,47 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(ticker);
   } catch (error) {
-    console.error('Error updating ticker config:', error);
+    console.error('Error updating ticker config');
     return NextResponse.json(
       { error: 'Failed to update ticker configuration' },
       { status: 500 }
     );
   }
+}
+
+function validateTiming(minIntervalSeconds: unknown, maxIntervalSeconds: unknown): string | null {
+  if (!Number.isInteger(minIntervalSeconds) || !Number.isInteger(maxIntervalSeconds)) {
+    return "Interval values must be whole numbers";
+  }
+  const min = Number(minIntervalSeconds);
+  const max = Number(maxIntervalSeconds);
+  if (min < 3 || max < min || max > 3600) {
+    return "Intervals must be between 3 and 3600 seconds, with the minimum no greater than the maximum";
+  }
+  return null;
+}
+
+function normalizeAmountRanges(rawRanges: unknown): { minAmount: number; maxAmount: number; probability: number; label: string }[] | null {
+  if (!Array.isArray(rawRanges) || rawRanges.length > 20) return null;
+  if (!rawRanges.length) return [];
+  const ranges: { minAmount: number; maxAmount: number; probability: number; label: string }[] = [];
+  for (const rangeValue of rawRanges) {
+    if (!rangeValue || typeof rangeValue !== "object") return null;
+    const range = rangeValue as Record<string, unknown>;
+    if (
+      typeof range.minAmount !== "number" || !Number.isFinite(range.minAmount) || range.minAmount < 0 ||
+      typeof range.maxAmount !== "number" || !Number.isFinite(range.maxAmount) || range.maxAmount < range.minAmount ||
+      typeof range.probability !== "number" || !Number.isFinite(range.probability) || range.probability < 0 || range.probability > 100 ||
+      typeof range.label !== "string"
+    ) return null;
+    ranges.push({
+      minAmount: range.minAmount,
+      maxAmount: range.maxAmount,
+      probability: range.probability,
+      label: range.label.trim().slice(0, 60),
+    });
+  }
+  return Math.abs(ranges.reduce((sum, range) => sum + range.probability, 0) - 100) <= 0.01 ? ranges : null;
 }
 
 /**
