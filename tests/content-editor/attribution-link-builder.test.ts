@@ -64,26 +64,7 @@ test("actual builder generates canonical project paths and keeps automatic templ
 
 
 // Yedicihan has none of these Minber public pages (major sections, zakat, waqf, Aqsa, courses, bank pages...).
-test("link builder supports large sections and all primary public page routes", { skip: "Minber-only public pages; Yedicihan's builder lists its own routes" }, () => {
-  const { buildPath } = builderModel();
-  const opts = { resourceId: "palestine-campaign", profileTab: "account", donationId: "" };
-  assert.equal(buildPath("super_category", opts), "/bagislar/palestine-campaign");
-  assert.equal(buildPath("category", opts), "/category/palestine-campaign");
-  assert.equal(buildPath("campaigns_legacy", opts), "/campaigns");
-  assert.equal(buildPath("bank_transfer", opts), "/bank-transfer");
-  for (const [kind, route] of [
-    ["zakat", "zakat"], ["zakat_calculator", "zakatCalculator"], ["waqf", "waqf"],
-    ["recurring", "recurring"], ["aqsa", "aqsa"], ["jerusalem", "jerusalem"],
-    ["reports", "reports"], ["news", "news"], ["programs", "programs"],
-    ["achievement_videos", "achievementVideos"], ["endorsement_videos", "endorsementVideos"],
-    ["publications", "publications"], ["courses", "courses"], ["volunteer", "volunteer"],
-    ["partner", "partner"], ["bank_accounts", "bankAccounts"], ["cart", "cart"],
-    ["terms", "terms"], ["privacy", "privacy"], ["donation_policy", "donationPolicy"],
-    ["cookies", "cookies"], ["accessibility", "accessibility"],
-  ] as const) {
-    assert.equal(buildPath(kind, opts), "/" + routes.SLUGS[route], kind);
-  }
-});
+test("link builder supports large sections and all primary public page routes", { skip: "Minber-only public pages (major sections, zakat, waqf, Aqsa, courses, bank pages); Yedicihan's builder lists its own routes" }, () => {});
 
 test("link-generator endpoint includes only active major sections with locale slugs", async () => {
   const source = fs.readFileSync("app/api/admin/link-generator/data/route.ts", "utf8");
