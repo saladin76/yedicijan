@@ -13,7 +13,7 @@ test("the top-bar WhatsApp icon opens the conversations page and counts its unre
   assert.match(read("app/(dashboard)/dashboard/communication/conversations/_components/ConversationsWorkspace.tsx"), /dispatchEvent\(new Event\("whatsapp-inbox-updated"\)\)/);
 });
 
-test("voice notes keep working: the microphone is allowed on the conversations page", { skip: "Feature not ported to Yedicihan (see porting-docs/progress-Yedicihan.md)" }, () => {
+test("voice notes keep working: the microphone is allowed on the conversations page", () => {
   const cfg = read("next.config.ts");
   for (const path of [NEW, "/dashboard/communication/inbox"]) {
     assert.match(cfg, new RegExp(`source: "${path.replace(/\//g, "\\/")}\\/:path\\*",\\s*\\n\\s*headers: \\[[^\\n]*microphone=\\(self\\)`), path);

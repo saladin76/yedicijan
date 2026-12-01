@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { execFileSync } from "node:child_process";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
@@ -72,7 +73,14 @@ const marketingRedirects = [
   ["/dashboard/platform-connections/logs", "/dashboard/platform-connections/health"],
 ] as const;
 
+/** The deployed commit, embedded at build time for /api/admin/build-info (ported from Minber al-Aqsa). */
+function buildSourceSha() {
+  try { const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", timeout: 1000, stdio: ["ignore", "pipe", "ignore"] }).trim(); return /^[a-f0-9]{40}$/.test(sha) ? sha : ""; }
+  catch { return ""; }
+}
+
 const nextConfig: NextConfig = {
+  env: { BUILD_SOURCE_SHA: buildSourceSha() },
   experimental: {
     optimizePackageImports: ["lucide-react", "framer-motion", "motion", "@radix-ui/react-icons", "date-fns", "react-use"],
     optimizeCss: true,
