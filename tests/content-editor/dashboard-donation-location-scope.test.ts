@@ -34,8 +34,7 @@ test("normal locale/country filters retain exact values and uppercased country",
 test("chart, ledger and KPI endpoints all use the same location scope functions", () => {
   const files = [
     "app/api/admin/donations/chart/route.ts",
-    "app/api/admin/stats/route.ts",
-    "app/api/donations/route.ts",
+    "app/api/admin/stats/route.ts", // Yedicihan: GET /api/donations is payment-guarded and keeps its own location filters
   ];
   for (const file of files) {
     const source = readFileSync(file, "utf8");

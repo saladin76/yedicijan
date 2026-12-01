@@ -1701,7 +1701,7 @@ export default function DashboardPage() {
     options={[...countryOptions.map((c) => ({ value: c.code, label: getCountryDisplayNameFromCode(c.code, locale || "ar"), count: c.count })), ...(countryUnsetCount > 0 ? [{ value: "__unset", label: dt("غير محدد"), count: countryUnsetCount }] : [])]} />
 
   {/* Payment gateway — several at once */}
-  <MultiPick label={dt("بوابة الدفع")} allLabel={dt("كل البوابات")} selected={pickList(donationProviderFilter)} onChange={(next) => setDonationProviderFilter(pickValue(next))}
+  <MultiPick label="بوابة الدفع" allLabel="كل البوابات" selected={pickList(donationProviderFilter)} onChange={(next) => setDonationProviderFilter(pickValue(next))}
     options={DONATION_PROVIDER_OPTIONS.map(({ value, label }) => ({ value, label: dt(label) }))} />
   <div className="space-y-1 text-start">
     <label className="text-[11px] font-semibold text-slate-600">

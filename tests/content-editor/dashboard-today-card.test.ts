@@ -11,7 +11,7 @@ test("today card uses the active filters with the period fixed to today and sett
   assert.match(todayFetch, /getDonationsDateRange\("day", "", ""\)/);
   assert.match(todayFetch, /params\.set\("period", "day"\)/);
   assert.match(todayFetch, /status: "PAID"/);
-  for (const filter of ["selectedCategory", "selectedCampaign", "selectedUserId", "donationLocaleFilter", "donationCountryFilter", "donationProviderFilter", "donationsTypeFilter"]) {
+  for (const filter of ["selectedCategory", "selectedCampaign", "selectedUserId", "donationLocaleFilter", "donationCountryFilter", "donationProviderFilter", "donationSourceFilter"] /* Yedicihan: no donation types; the source filter instead */) {
     assert.match(todayFetch, new RegExp(filter), `today card ignores ${filter}`);
   }
   const deps = todayFetch.slice(todayFetch.lastIndexOf("}, ["));

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   donationChartStatusWhere,
-  donationChartTypeWhere,
   summarizeScopedDonationChart,
 } from "../../lib/dashboard/donation-chart-filter-scope";
 import { dashboardDonationScopeParams } from "../../lib/dashboard/home-donation-scope";
@@ -30,13 +29,7 @@ test("period status uses paidAt for confirmed revenue and createdAt for failed/p
   assert.equal("OR" in all && all.OR?.length, 3);
 });
 
-test("donation type filtering accepts MongoDB missing subscriptionId", () => {
-  assert.deepEqual(donationChartTypeWhere("ONE_TIME"), {
-    OR: [{ subscriptionId: null }, { subscriptionId: { isSet: false } }],
-  });
-  assert.deepEqual(donationChartTypeWhere("MONTHLY"), { subscriptionId: { not: null } });
-  assert.equal(donationChartTypeWhere("all"), null);
-});
+test("donation type filtering accepts MongoDB missing subscriptionId", { skip: "Yedicihan has no recurring donations, so no donation-type filter" }, () => {});
 
 test("filtered-period revenue does not mix failed or pending attempts with collected income", () => {
   const result = summarizeScopedDonationChart([
@@ -76,10 +69,10 @@ test("dashboard shows only filter-scoped primary cards without duplicate summary
   assert.equal((page.match(/<MetricSummaryBand/g) ?? []).length, 1);
   assert.match(page, /<MetricSummaryBand[\s\S]{0,200}badge=\{dt\("كل الوقت"\)\}/);
   assert.doesNotMatch(cards, /\/api\/admin\/dashboard-summary|\/api\/admin\/bank-transfers\/summary/);
-  for (const field of ["paidAmountUSD", "oneTimeAmountUSD", "recurringAmountUSD", "failedCount", "pendingCount", "teamSupportUSD"]) {
+  // Yedicihan: no recurring donations, so no one-time/recurring split cards.
+  for (const field of ["paidAmountUSD", "failedCount", "pendingCount", "teamSupportUSD"]) {
     assert.match(cards, new RegExp("scoped\\." + field));
   }
   assert.match(chart, /donationChartStatusWhere\(/);
-  assert.match(chart, /donationChartTypeWhere\(/);
   assert.match(chart, /countPending/);
 });

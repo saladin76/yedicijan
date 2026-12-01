@@ -24,7 +24,7 @@ test("reset action is visible for every independently changed filter", () => {
 
 test("clearing all resets to shared defined defaults", () => {
   const reset = { ...HOME_FILTER_DEFAULTS };
-  assert.equal(reset.status, "RESOLVED");
+  assert.equal(reset.status, "all"); // Yedicihan: all / PAID / FAILED, default "all" (the list GET is payment-guarded)
   assert.equal(reset.period, "month");
   assert.equal(reset.country, "all");
   assert.equal(reset.donationSearch, "");
