@@ -190,7 +190,6 @@ const SITE_HOST = new URL((process.env.NEXT_PUBLIC_SITE_URL || "https://www.yedi
 // campaign/click parameters: a denylist alone misses aliases such as receiptToken.
 const SAFE_ATTRIBUTION_QUERY = /^(?:utm_[a-z0-9_]+|fbclid|fbc|fbp|gclid|dclid|gbraid|wbraid|ttclid|twclid|scclid|scid|sccid|msclkid|snap_click_id|li_fat_id|rdt_cid|campaign_id|adgroup_id|ad_group_id|adset_id|ad_id|creative_id|placement|publisher_platform|network|matchtype|keyword|ref|source|medium|campaign)$/i;
 const SENSITIVE_ATTRIBUTION_QUERY = /(?:token|secret|pass(?:word|code)|credential|authorization|auth(?:entication)?|api[_-]?key|receipt|session|nonce|signature|csrf|otp|jwt|ticket|(?:^|[_-])(?:t|code|key)(?:$|[_-]))/i;
-const ATTRIBUTION_URL_FIELDS = new Set(["landing_page", "first_landing_page", "conversion_page", "referrer", "first_referrer"]);
 
 /** An acquisition URL must never expose a private receipt/login/payment route
  * or an opaque credential embedded in the pathname. Removing query tokens
@@ -258,16 +257,3 @@ export function safeAcquisitionLandingPage(attribution: Record<string, unknown> 
   }
   return null;
 }
-
-const MACRO_PATTERNS = ["{{", "}}", "__CAMPAIGN_", "__ADGROUP_", "__AD_", "__PLACEMENT_", "__CREATIVE_"];
-
-function hasUnresolvedMacro(value: string): boolean {
-  return MACRO_PATTERNS.some((pattern) => value.includes(pattern));
-}
-
-function normalizeLanguage(value: string | undefined): string | undefined {
-  const v = value?.trim().toLowerCase();
-  if (!v) return undefined;
-  const aliases: Record<string, string> = {
-    arabic: "ar",
-    ar: "ar",
