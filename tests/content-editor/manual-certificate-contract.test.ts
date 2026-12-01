@@ -6,7 +6,8 @@ import { SUPPORTED_LOCALES } from "../../lib/locales";
 import { buildStandardMetaComponents } from "../../lib/communication/meta-template-components";
 import { buildMetaComponents } from "../../lib/communication/providers/meta-whatsapp/parameters";
 
-// Ported from Minber al-Aqsa (tests/integration-settings/manual-certificate-contract.test.ts), adapted to
+// Ported from Minber al-Aqsa (tests/integration-settings/manual-certificate-contract.test.ts), adapted
+// (runs under tsx in tests/content-editor: its provider-schema imports use the @/ alias) to
 // Yedicihan: no waqf share / metre kinds, no PayPal, Yedicihan's 8 languages and its own template name.
 
 const input = { kind: "THANKS", locale: "tr", donorName: "Sample Donor", email: "recipient@example.test", phone: "00905321234567", issueDate: "2026-10-29" };
