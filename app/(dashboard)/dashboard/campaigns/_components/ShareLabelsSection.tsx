@@ -41,7 +41,7 @@ interface Props {
   initialConfig?: ShareLabelsConfig | null;
   /** Minber al-Aqsa content editor: told when the operator changes a value. */
   onDirty?: () => void;
-  /** Minber al-Aqsa passes the editor's language; Yedicihan shows every language row as before. */
+  /** Minber al-Aqsa content editor: only the language being edited (all languages when omitted). */
   activeLocale?: ShareLabelLocale;
 }
 
@@ -60,7 +60,7 @@ function buildInitialRows(cfg: ShareLabelsConfig | null | undefined): RowState {
 }
 
 export const ShareLabelsSection = forwardRef<ShareLabelsSectionRef, Props>(
-  function ShareLabelsSection({ initialConfig, onDirty }, ref) {
+  function ShareLabelsSection({ initialConfig, onDirty, activeLocale }, ref) {
     const [rows, setRows] = useState<RowState>(() => buildInitialRows(initialConfig));
 
     const stableKey = useMemo(() => JSON.stringify(initialConfig ?? null), [initialConfig]);
@@ -99,7 +99,7 @@ export const ShareLabelsSection = forwardRef<ShareLabelsSectionRef, Props>(
           <span className="text-[11px] font-semibold text-slate-500 text-right">المفرد</span>
           <span className="text-[11px] font-semibold text-slate-500 text-right">الجمع</span>
 
-          {LOCALE_META.map((meta) => (
+          {LOCALE_META.filter((meta) => !activeLocale || meta.code === activeLocale).map((meta) => (
             <Row
               key={meta.code}
               meta={meta}

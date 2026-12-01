@@ -960,7 +960,12 @@ model LiveDonationTicker {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   
   isActive  Boolean  @default(true)
-  
+
+  // Live sources (port 3): real paid donations of the last 24 h / registered members' names, masked.
+  // Both default off, so existing tickers keep their configured display names and amounts.
+  showRecentDonations Boolean @default(false)
+  showRegisteredNames Boolean @default(false)
+
   // Donor names pool (will be randomly selected)
   donorNames String[] @default([])
   

@@ -16,6 +16,7 @@ import { createWorkspace, emptyWorkspace } from "@/lib/content-editor/create";
 import { isValidLocale } from "@/lib/locales";
 import { queueAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
 import { revalidatePath } from "next/cache";
+import { invalidatePublicCache } from "@/lib/server/swr-cache";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ kind: string; id: string }> };
 async function access(ctx: Context) {
@@ -123,6 +124,7 @@ export async function PUT(request: NextRequest, ctx: Context) {
       },
     });
     revalidatePath("/", "layout");
+    invalidatePublicCache(); // Yedicihan: clear the in-process public list cache too
     return NextResponse.json(result, {
       headers: { "Cache-Control": "no-store" },
     });

@@ -86,8 +86,11 @@ test("live ticker: no active ticker is 200 { active: false }, not a 404 logged i
   assert.doesNotMatch(r, /No active ticker configuration found/);
   const t = read("components/LiveDonationsTicker.tsx");
   assert.match(t, /if \(!data\?\.id\) \{\s*setError\("inactive"\);/);
-  // The dashboard form stays empty instead of reading fields of { active: false }.
-  assert.match(read("app/(dashboard)/dashboard/ticker/page.tsx"), /if \(data\?\.id\) \{/);
+  // The dashboard reads its own admin view (port 3, Minber's ticker page): "no configuration yet" keeps the
+  // empty form instead of reading fields of the public { active: false }.
+  const page = read("app/(dashboard)/dashboard/ticker/page.tsx");
+  assert.match(page, /\/api\/live-donation-ticker\?view=admin/);
+  assert.match(page, /data\?\.error === "No ticker configuration found"\) \{\s*setConfig\(DEFAULT_CONFIG\);/);
 });
 
 test("hero: only the first photo until the visitor interacts; grid columns ignore min-content", () => {
