@@ -38,7 +38,7 @@ test("WhatsApp interval control is visible and defaults to unlimited sending", (
 test("WhatsApp campaigns continue to use Meta-approved language/category truth before send", () => {
   requires(executorPath, [/resolveExactVariantForLocale/, /META_TEMPLATE_CATEGORY_MISMATCH/, /readiness\.providerTemplateName/, /readiness\.languageCode/]);
 });
-test("dashboard keeps the simple operator-facing Smart WhatsApp flow", { skip: "Minber's SmartWhatsappDialog is not part of Yedicihan's donor profile" }, () => {
+test("dashboard keeps the simple operator-facing Smart WhatsApp flow", () => {
   requires(smartDialog, [/رد مباشر/, /رسالة خدمة/, /رسالة تسويقية/, /سجل المحادثة/, /Direct Send/, /Utility/, /Marketing/]);
 });
 test("campaign progress updates preserve live send controls through compare-and-swap", () => {

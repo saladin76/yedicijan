@@ -150,6 +150,43 @@ model AuditLog {
   stream     String
 }
 
+/// Site access rules (IP / CIDR or country, BLOCK or ALLOW) from /dashboard/security (Minber al-Aqsa port,
+/// owner 2026-12-01). Written and read with raw commands by lib/site-security/store.ts; _id = sha256(kind:value).
+/// No rows = no rule active. Rules are never deleted, only disabled.
+model SiteAccessRule {
+  id        String    @id @map("_id")
+  kind      String
+  value     String
+  action    String
+  reason    String
+  enabled   Boolean   @default(true)
+  expiresAt DateTime?
+  updatedAt DateTime
+  updatedBy String?
+
+  @@index([enabled, updatedAt])
+}
+
+/// Access log for /dashboard/security: one row per member-or-guest + IP (_id = sha256), updated at most
+/// once a minute. Kept 90 days: add a TTL index on expiresAt on the server (expireAfterSeconds: 0).
+model SiteVisitor {
+  id          String   @id @map("_id")
+  ip          String
+  userId      String?
+  country     String?
+  path        String
+  blocked     Boolean  @default(false)
+  visits      Int      @default(0)
+  firstSeenAt DateTime
+  lastSeenAt  DateTime
+  expiresAt   DateTime
+
+  @@index([lastSeenAt])
+  @@index([ip])
+  @@index([userId])
+  @@index([country])
+}
+
 /* ===================== CONTACT MESSAGES ===================== */
 
 model Message {

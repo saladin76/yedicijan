@@ -1,5 +1,5 @@
 import createIntlMiddleware from 'next-intl/middleware';
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse, type NextRequest, type NextFetchEvent } from 'next/server';
 import {
   ALLOWED_URL_CURRENCIES,
   normalizeCurrencyParamToCookie,
@@ -68,10 +68,31 @@ function canonicalHostRedirect(req: NextRequest): NextResponse | null {
   return NextResponse.redirect(url, 308);
 }
 
+/**
+ * Site access rules (IP / country, administered on /dashboard/security; ported from Minber al-Aqsa,
+ * owner 2026-12-01). Loaded lazily and fail-open: no rules, a module or database problem, or a slow
+ * read lets the request through unchanged. Payment callbacks, cron and webhooks never get here (see
+ * the matcher below and `isAccessCheckSkippedPath`).
+ */
+async function siteAccessDenied(req: NextRequest, event: NextFetchEvent): Promise<NextResponse | null> {
+  return import('@/lib/site-security/request')
+    .then((m) => m.checkSiteAccess(req, event))
+    .catch(() => null);
+}
+
 // Runs before SSR so the page renders with `currency` already in cookies —
 // otherwise scripts/pixels would fire with the default (USD) before the
 // client-side `?currency=` sync catches up.
-export default function middleware(req: NextRequest) {
+export default function middleware(req: NextRequest, event: NextFetchEvent) {
+  return siteAccessDenied(req, event).then((denied) => {
+    if (denied) return denied;
+    // Public APIs are matched only for the access check above; they pass through untouched.
+    if (/^\/api(?:\/|$)/.test(req.nextUrl.pathname)) return NextResponse.next();
+    return localizedResponse(req);
+  });
+}
+
+function localizedResponse(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
 
   const hostRedirect = canonicalHostRedirect(req);
@@ -150,9 +171,17 @@ export default function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Catch every public path so locale-less share links also reach the middleware
-  // and can be redirected. Excludes: API/Next internals/Vercel internals,
-  // the standalone dashboard + auth routes (not localized), and any file with
-  // an extension (favicon, images, sitemap.xml, etc.).
-  matcher: ['/((?!api|_next|_vercel|dashboard|auth|.*\\..*).*)'],
+  // Node.js runtime: the access rules are read from the database (as Minber al-Aqsa's proxy does).
+  runtime: 'nodejs',
+  matcher: [
+    // Catch every public path so locale-less share links also reach the middleware
+    // and can be redirected. Excludes: API/Next internals/Vercel internals,
+    // the standalone dashboard + auth routes (not localized), and any file with
+    // an extension (favicon, images, sitemap.xml, etc.).
+    '/((?!api|_next|_vercel|dashboard|auth|.*\\..*).*)',
+    // Public APIs, for the access check only. Never matched (the middleware does not run at all):
+    // the Albaraka and PayFor payment routes, cron jobs, webhooks, sign-in, admin and dashboard
+    // APIs, uploads and template media (large bodies), Telegram and the site-status poll.
+    '/api/((?!albaraka|payfor|cron|webhooks|auth|admin|dashboard|upload|templates|telegram|site-status).*)',
+  ],
 };

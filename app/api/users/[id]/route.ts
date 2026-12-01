@@ -10,6 +10,7 @@ import {
 import { requireAdminSession } from '@/lib/dashboard/api-auth';
 import { writeAuditLog } from '@/lib/audit-log';
 import { getBadgeIdsByUser } from '@/lib/badge-criteria';
+import { donorAccountStatus } from "@/lib/dashboard/donor-account";
 
 function roleLabelAr(r: string) {
   if (r === 'ADMIN') return 'مدير';
@@ -57,7 +58,7 @@ export async function GET(
           },
           orderBy: { createdAt: 'desc' },
         },
-        _count: { select: { donations: true } },
+        _count: { select: { donations: true, accounts: true } },
       },
     });
 
@@ -146,6 +147,8 @@ export async function GET(
     const safeUser = {
       ...userWithoutPwd,
       hasPassword: Boolean(user.password),
+      // Member / unknown badge (Minber al-Aqsa), from the same evidence as the donors list.
+      accountStatus: donorAccountStatus(user),
       donations: donationsForUser,
       ...profileCard,
     };

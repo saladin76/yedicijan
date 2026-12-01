@@ -1,9 +1,19 @@
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 /*
- * Client-IP helpers taken from Minber al-Aqsa's site-security policy (only the
- * part the donation guard needs; the IP/country block rules are not ported).
+ * Site access policy ported from Minber al-Aqsa: client-IP helpers (also used by the donation
+ * guard) and the IP/country access rules administered on /dashboard/security (owner, 2026-12-01).
  */
+export type AccessRule = {
+  id: string;
+  kind: "IP" | "COUNTRY";
+  value: string;
+  action: "BLOCK" | "ALLOW";
+  reason: string;
+  enabled: boolean;
+  expiresAt?: string | null;
+  updatedAt: string;
+};
 export function canonicalNetwork(raw: string): string | null {
   const parts = raw.trim().split("/");
   if (parts.length > 2) return null;
@@ -29,6 +39,62 @@ export function securityClientIp(headers: Pick<Headers, "get">): string | null {
     if (forwarded && isIP(forwarded)) return forwarded;
   }
   return null;
+}
+
+export function matchesNetwork(ip: string, network: string) {
+  const canonical = canonicalNetwork(network),
+    address = canonicalNetwork(ip);
+  if (!canonical || !address || address.includes("/")) return false;
+  const [base, prefix] = canonical.split("/"),
+    family = isIP(base) === 6 ? "ipv6" : "ipv4";
+  try {
+    const list = new BlockList();
+    if (prefix === undefined) list.addAddress(base, family);
+    else list.addSubnet(base, Number(prefix), family);
+    return list.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+  } catch {
+    return false;
+  }
+}
+export function accessDecision(
+  rules: AccessRule[],
+  ip: string | null,
+  country: string | null,
+  now = Date.now(),
+) {
+  const active = rules.filter(
+    (rule) =>
+      rule.enabled &&
+      (!rule.expiresAt || new Date(rule.expiresAt).getTime() > now),
+  );
+  const matched = active.filter((rule) =>
+    rule.kind === "IP"
+      ? Boolean(ip && matchesNetwork(ip, rule.value))
+      : Boolean(country && country === rule.value),
+  );
+  // Explicit IP rules take precedence over country-wide rules. Within the
+  // same scope an allow exception wins over a broader blocked network.
+  const scoped = matched.some((rule) => rule.kind === "IP")
+    ? matched.filter((rule) => rule.kind === "IP")
+    : matched;
+  const allow = scoped.find((rule) => rule.action === "ALLOW");
+  if (allow) return { blocked: false, ruleId: allow.id };
+  const block = scoped.find((rule) => rule.action === "BLOCK");
+  return { blocked: Boolean(block), ruleId: block?.id || null };
+}
+
+/**
+ * Paths the IP/country access check never looks at (no rule read, no geolocation, no logging):
+ * every recovery path an emergency closure keeps open, plus — whole prefixes — the Albaraka and
+ * PayFor payment routes, cron jobs and webhooks, so the check can never block or slow a payment
+ * callback or a machine call. The middleware matcher excludes the same prefixes as well.
+ */
+export function isAccessCheckSkippedPath(path: string) {
+  return (
+    isSecurityExemptPath(path) ||
+    /^\/api\/(?:albaraka|payfor|cron|webhooks)(?:\/|$)/.test(path) ||
+    /^\/_next(?:\/|$)/.test(path)
+  );
 }
 
 /**

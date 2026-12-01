@@ -4,15 +4,14 @@ import { readFileSync } from "node:fs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-test("WhatsApp do-not-contact blocks freeform replies in both smart send and inbox service", { skip: "Minber's SmartWhatsappDialog is not part of Yedicihan's donor profile" }, () => {
+// Yedicihan: Minber's WhatsappInbox component is not ported, so its assertion is dropped here.
+test("WhatsApp do-not-contact blocks freeform replies in both smart send and inbox service", () => {
   const smart = read("lib/communication/smart-whatsapp-service.ts");
   const reply = read("lib/communication/conversation-reply-service.ts");
   const dialog = read("components/dashboard/SmartWhatsappDialog.tsx");
-  const inbox = read("app/(dashboard)/dashboard/communication/inbox/_components/WhatsappInbox.tsx");
   assert.ok(smart.indexOf('if (ctx.doNotContact)') < smart.indexOf('if (mode === "FREEFORM")'));
   assert.ok(reply.indexOf('doNotContact: true') < reply.indexOf('const window = await replyWindowFor'));
   assert.match(dialog, /Boolean\(ctx\.doNotContact\)/);
-  assert.match(inbox, /detail\.donor\?\.doNotContact/);
 });
 
 test("WhatsApp inbox distinguishes failures from empty state and refreshes live", { skip: "Yedicihan keeps its contact-form inbox (/dashboard/inbox) and Minber's WhatsappInbox component is not ported" }, () => {
