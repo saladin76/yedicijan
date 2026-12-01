@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const page = fs.readFileSync("app/(dashboard)/dashboard/page.tsx", "utf8");
-const cards = fs.readFileSync("components/dashboard/HomeDonationSummary.tsx", "utf8");
+// Line endings normalised so the "\n" markers below also match a Windows (CRLF) checkout.
+const page = fs.readFileSync("app/(dashboard)/dashboard/page.tsx", "utf8").replace(/\r\n/g, "\n");
+const cards = fs.readFileSync("components/dashboard/HomeDonationSummary.tsx", "utf8").replace(/\r\n/g, "\n");
 const todayFetch = page.slice(page.indexOf("const fetchTodayData"), page.indexOf("useEffect(() => {\n    fetchTodayData();"));
 
 test("today card uses the active filters with the period fixed to today and settled revenue only", () => {
