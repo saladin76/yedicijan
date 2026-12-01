@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { fingerprint, documentFor } from "@/lib/content-editor/service";
 import { queueAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
 import { revalidatePath } from "next/cache";
+import { invalidatePublicCache } from "@/lib/server/swr-cache";
 import { writeProjectBatch, type ProjectRankWrite } from "@/lib/campaign/reorder";
 import { parseCategoryPriorities } from "@/lib/campaign/categories";
 import {
@@ -142,6 +143,7 @@ export async function POST(req: NextRequest, ctx: Context) {
       metadata: { action: body.action, scope: categoryId || "global", ids: [...seen] },
     });
     revalidatePath("/", "layout");
+    invalidatePublicCache(); // Yedicihan: clear the in-process public list cache too
     return NextResponse.json({ ok: true });
   } catch (error) {
     const conflict = error instanceof Error && error.message === "CONFLICT" || (error as { code?: string }).code === "P2034";

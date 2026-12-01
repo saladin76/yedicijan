@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { invalidatePublicCache } from "@/lib/server/swr-cache";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { writeAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
+import { invalidatePublicCache } from "@/lib/server/swr-cache";
 
 export async function POST(req: NextRequest) {
   invalidatePublicCache();

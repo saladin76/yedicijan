@@ -9,6 +9,7 @@ import {
 } from "@/lib/campaign/suggested-team-support";
 import { Prisma } from "@prisma/client";
 import { albarakaConfig, isAlbarakaConfigured } from "@/lib/albaraka";
+import { parseCartUpsell, validateCartUpsellBody } from "@/lib/minbar/cart-upsell";
 
 /** Fetch the single GlobalSettings record, creating an empty one on first read. */
 async function getOrCreateSettings() {
@@ -24,11 +25,16 @@ export async function GET() {
   try {
     const settings = await prisma.globalSettings.findFirst({
       orderBy: { createdAt: "asc" },
-      select: { suggestedTeamSupport: true, payforEnabled: true },
+      select: { suggestedTeamSupport: true, teamSupportEnabled: true, cartUpsell: true, payforEnabled: true },
     });
     const albaraka = albarakaConfig();
     return NextResponse.json({
       suggestedTeamSupport: parseSuggestedTeamSupport(settings?.suggestedTeamSupport),
+      // Basket settings saved by /dashboard/cart-settings (port 3, Minber): the "support the team" step
+      // (default on before any record exists) and the cross-sell campaigns. Read by the dashboard only;
+      // Yedicihan's checkout is unchanged.
+      teamSupportEnabled: settings?.teamSupportEnabled ?? true,
+      cartUpsell: parseCartUpsell(settings?.cartUpsell),
       // Default true — first read before any record exists must still let
       // PayFor remain available for non-TRY donors.
       payforEnabled: settings?.payforEnabled ?? true,
@@ -64,7 +70,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
 
-    if (body.suggestedTeamSupport !== undefined) {
+    if (body.suggestedTeamSupport !== undefined || body.cartUpsell !== undefined || body.teamSupportEnabled !== undefined) {
       const denied = requireAdminOrDashboardPermission(session, "campaigns");
       if (denied) return denied;
     }
@@ -88,6 +94,22 @@ export async function PUT(request: NextRequest) {
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Invalid suggestedTeamSupport";
         return NextResponse.json({ error: msg }, { status: 400 });
+      }
+    }
+
+    if (body.teamSupportEnabled !== undefined) {
+      if (typeof body.teamSupportEnabled !== "boolean") {
+        return NextResponse.json({ error: "teamSupportEnabled must be a boolean" }, { status: 400 });
+      }
+      updateData.teamSupportEnabled = body.teamSupportEnabled;
+    }
+
+    if (body.cartUpsell !== undefined) {
+      try {
+        updateData.cartUpsell =
+          body.cartUpsell === null ? Prisma.JsonNull : (validateCartUpsellBody(body.cartUpsell) as unknown as Prisma.InputJsonValue);
+      } catch (e) {
+        return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid cartUpsell" }, { status: 400 });
       }
     }
 
@@ -117,11 +139,13 @@ export async function PUT(request: NextRequest) {
     const saved = await prisma.globalSettings.update({
       where: { id: existing.id },
       data: updateData,
-      select: { suggestedTeamSupport: true, payforEnabled: true },
+      select: { suggestedTeamSupport: true, teamSupportEnabled: true, cartUpsell: true, payforEnabled: true },
     });
 
     return NextResponse.json({
       suggestedTeamSupport: parseSuggestedTeamSupport(saved.suggestedTeamSupport),
+      teamSupportEnabled: saved.teamSupportEnabled ?? true,
+      cartUpsell: parseCartUpsell(saved.cartUpsell),
       payforEnabled: saved.payforEnabled,
     });
   } catch (e) {
