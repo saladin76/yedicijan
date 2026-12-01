@@ -69,6 +69,8 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
       { key: "siteContent", anyPermissions: ["siteContent", "blog", "campaigns", "categories"], title: "مركز SEO والترجمات", href: "/dashboard/seo-pages", icon: "globe", keywords: ["seo", "editorial", "translation", "metadata", "ترجمة", "فهرسة", "بحث"] },
       { key: "campaigns", title: "إعدادات السلة", href: "/dashboard/cart-settings", icon: "shoppingCart", keywords: ["cart", "basket", "السلة", "team", "support", "upsell"] },
       { key: "siteContent", title: "التبرع السريع", href: "/dashboard/quick-donation", icon: "heartHandshake", keywords: ["quick", "donation", "amounts", "سريع", "مبالغ"] },
+      // Minber al-Aqsa port 3: thank-you certificates and receipts (no waqf certificate).
+      { key: "siteContent", title: "الشهادات", href: "/dashboard/certificates", icon: "award", keywords: ["certificate", "certificates", "receipt", "thanks", "شهادة", "شهادات", "إهداء", "إيصال", "شكر"] },
       { key: "waqf", title: "الصناديق الوقفية", href: "/dashboard/waqf", icon: "infinity", keywords: ["waqf", "funds", "وقف", "صناديق"] },
     ],
   },

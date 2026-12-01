@@ -156,8 +156,16 @@ export async function retryDelivery(deliveryId: string, opts: { actorId?: string
   if (row.retriedAt) return result(deliveryId, "ALREADY_RETRIED", { recipientName: row.recipientName });
   if (row.errorMessage === "RECURRING_TEMPLATE_CADENCE_MISMATCH") return result(deliveryId, "RECURRING_TEMPLATE_CADENCE_MISMATCH", { recipientName: row.recipientName });
   if (row.errorMessage === "EXACT_TEMPLATE_LANGUAGE_REQUIRED") return result(deliveryId, "EXACT_TEMPLATE_LANGUAGE_REQUIRED", { recipientName: row.recipientName });
-  // Yedicihan: Minber retries issued-certificate and gift deliveries here. Yedicihan has no donation gifts, and
-  // issued certificates arrive only with the certificates page; until then those branches are not ported.
+  // A manually issued document (/dashboard/certificates, port 3) is retried through its own per-channel
+  // state and lease, never by replaying the archive payload. (Minber's gift-delivery retry branch is not
+  // ported: Yedicihan has no donation gifts.)
+  const issuedDocumentId = row.variables && typeof row.variables === "object" ? (row.variables as { issuedDocumentId?: unknown }).issuedDocumentId : null;
+  if ((row.channel === "EMAIL" || row.channel === "WHATSAPP") && typeof issuedDocumentId === "string" && /^[a-f0-9]{24}$/i.test(issuedDocumentId)) {
+    const { deliverIssuedCertificate } = await import("@/lib/certificates/manual-delivery");
+    const delivered = await deliverIssuedCertificate(issuedDocumentId, row.channel);
+    if (delivered.ok) { await prisma.communicationDelivery.update({ where: { id: deliveryId }, data: { retriedAt: new Date() } }); return result(deliveryId, "SENT"); }
+    return result(deliveryId, delivered.reason === "DELIVERY_OUTCOME_UNCERTAIN" ? "DELIVERY_OUTCOME_UNCERTAIN" : "PROVIDER_REJECTED", { detail: delivered.reason });
+  }
   const channel = row.channel;
   let recipient: string | null;
   try {
