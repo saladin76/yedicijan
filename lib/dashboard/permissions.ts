@@ -135,6 +135,7 @@ const PATH_RULES: { prefix: string; key: DashboardPermissionKey }[] = [
   { prefix: "/dashboard/faqs", key: "siteContent" },
   { prefix: "/dashboard/urgent-banners", key: "siteContent" },
   { prefix: "/dashboard/quick-donation", key: "siteContent" },
+  { prefix: "/dashboard/certificates", key: "siteContent" },
   { prefix: "/dashboard", key: "revenue" },
 ];
 export function pathToDashboardPermission(pathname: string): DashboardPermissionKey | null {

@@ -597,6 +597,9 @@ model Donation {
   items         DonationItem[]
   categoryItems DonationCategoryItem[]
   comments      Comment[]
+  // Minber al-Aqsa port 3 (certificates, additive): the documents issued once payment is confirmed.
+  certificates  Certificate[]
+  receipt       DonationReceipt?
 }
 
 /// Historical only: monthly donations were retired. Kept so old rows still read; nothing writes it.
@@ -697,6 +700,84 @@ model DonationCategoryItem {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/* ===================== CERTIFICATES & RECEIPTS (Minber al-Aqsa port 3, additive) ===================== */
+/// The document kinds issued for a confirmed donation. Minber's waqf kinds (SHARE / METER) are not
+/// ported: Yedicihan keeps its own waqf.
+enum CertificateType {
+  THANKS
+}
+
+/// The thank-you certificate issued once a donation's payment is confirmed (`lib/certificates/issue.ts`).
+model Certificate {
+  id          String          @id @default(auto()) @map("_id") @db.ObjectId
+  /// Unique serial, e.g. `YC-THX-2026-000123`.
+  serial      String          @unique
+  /// The yearly counter value printed on the face.
+  number      Int
+  type        CertificateType
+  donationId  String          @db.ObjectId
+  donorId     String          @db.ObjectId
+  count       Int
+  amount      Float
+  currency    String
+  /// The name printed on the certificate. An edit (`?name=`) is stored here so every later
+  /// download and the e-mailed copy say the same thing.
+  donorName   String
+  dedicatedTo String?
+  issuedAt    DateTime        @default(now())
+  /// The locale the donation was made in; the document renders in it.
+  locale      String
+
+  donation Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+
+  /// One thank-you certificate per donation.
+  @@unique([donationId, type])
+  @@index([donorId])
+}
+
+/// A document issued by hand from /dashboard/certificates, independent of the donation ledger.
+model IssuedCertificate {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  requestKey String @unique
+  inputHash String
+  kind String
+  locale String
+  donorName String
+  recipientName String
+  recipientEmail String?
+  recipientPhone String?
+  serial String
+  issuedAt DateTime
+  document Json
+  deliveryState Json?
+  deliveryLock String?
+  deliveryLockUntil DateTime?
+  createdById String @db.ObjectId
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+/// The official receipt number for a confirmed donation.
+model DonationReceipt {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  receiptNo  String   @unique
+  number     Int
+  donationId String   @unique @db.ObjectId
+  /// Short code printed on the receipt that ties the paper copy to this row.
+  verifyCode String   @unique
+  issuedAt   DateTime @default(now())
+  locale     String
+
+  donation Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+}
+
+/// Atomic counters behind the serials. One row per sequence key (`thanks-2026`, `receipt-2026`,
+/// `manual-2026`); `value` is the last number handed out.
+model DocumentSequence {
+  id    String @id @map("_id")
+  value Int
 }
 
 enum SubscriptionStatus {
@@ -1211,6 +1292,11 @@ model GlobalSettings {
   cartUpsell           Json?
   quickDonation        Json?
   projectFilterOrder   Json?
+  // Minber al-Aqsa port 3 (certificates, additive)
+  /// Dashboard overrides for the certificate / receipt wording, per template and per locale:
+  /// `{ thanks: { ar: { title, body, … } }, receipt: {…}, receiptOrg: {…}, artwork: {…} }`.
+  /// Shape and defaults in `lib/certificates/copy-defaults.ts`; null means the built-in text.
+  certificateCopy      Json?
 }
 
 /* ===================== MARKETING PLATFORM CONNECTIONS ===================== */

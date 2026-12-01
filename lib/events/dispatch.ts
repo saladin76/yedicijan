@@ -80,7 +80,7 @@ export type TriggerSendOutcome = { channel: "EMAIL" | "WHATSAPP"; outcome: Autom
 export async function sendTriggerMessage(
   trigger: { channel: string; templateId: string },
   ctx: TemplateContext,
-  opts: { event: MessageTriggerEvent; locale: SupportedLocale; config: TriggerSendConfig; donationId?: string | null; purpose?: CommunicationPurposeId }
+  opts: { event: MessageTriggerEvent; locale: SupportedLocale; config: TriggerSendConfig; donationId?: string | null; purpose?: CommunicationPurposeId; attachments?: DocumentEmailAttachment[] }
 ): Promise<TriggerSendOutcome | null> {
   const { event, locale, config } = opts;
   const variables = ctx as unknown as Record<string, unknown>;
@@ -93,7 +93,7 @@ export async function sendTriggerMessage(
     // Minber al-Aqsa: a stored /donation-failed link follows the recipient's language.
     const html = localizeDonationFailureLinks(await renderEmailHtml(variant.document as TReaderDocument, ctx, locale), locale);
     const subject = renderEmailSubject(variant.subject, ctx);
-    const response = await sendAutomaticEmailMessage({ triggerEvent: event, templateId: tpl.id, templateName: tpl.name, locale, recipientUserId: ctx.user.id, recipientName: ctx.user.name || null, recipientEmail: ctx.user.email ?? null, renderedSubject: subject, renderedBody: html, senderEmail: config.emailIdentity, variables, donationId, purpose: opts.purpose });
+    const response = await sendAutomaticEmailMessage({ triggerEvent: event, templateId: tpl.id, templateName: tpl.name, locale, recipientUserId: ctx.user.id, recipientName: ctx.user.name || null, recipientEmail: ctx.user.email ?? null, renderedSubject: subject, renderedBody: html, senderEmail: config.emailIdentity, variables, donationId, purpose: opts.purpose, attachments: opts.attachments });
     return { channel: "EMAIL", outcome: response.outcome, reason: response.reason };
   }
 
@@ -124,9 +124,17 @@ export async function dispatchEvent(event: MessageTriggerEvent, input: EventDisp
     const locale = pickLocale({ recipientLang: ctx.user.preferredLang });
     const config = await resolveTriggerSendConfig();
 
+    // Minber al-Aqsa port 3: the payment-confirmation e-mail carries the thank-you certificate and the
+    // receipt as PDFs. Rendered once per dispatch, only when an e-mail trigger fires; a failure only
+    // drops the attachments, never the e-mail.
+    let attachments: DocumentEmailAttachment[] | undefined;
+    if (event === "DONATION_PAID" && input.donationId && triggers.some((trigger) => trigger.channel === "EMAIL")) {
+      attachments = await donationPaidAttachments(input.donationId);
+    }
+
     for (const trigger of triggers) {
       try {
-        const sent = await sendTriggerMessage(trigger, ctx, { event, locale, config, donationId: input.donationId ?? null });
+        const sent = await sendTriggerMessage(trigger, ctx, { event, locale, config, donationId: input.donationId ?? null, attachments: trigger.channel === "EMAIL" ? attachments : undefined });
         if (!sent) continue;
         if (sent.outcome === "SENT") {
           if (sent.channel === "EMAIL") result.emailsSent += 1;
@@ -163,7 +171,36 @@ export async function dispatchEvent(event: MessageTriggerEvent, input: EventDisp
   return result;
 }
 
+/** A PDF attached to an automatic e-mail (`lib/certificates/generate.ts`). */
+type DocumentEmailAttachment = { filename: string; content: string; contentType: string };
+
+/** The PDFs for a confirmed donation, or nothing if they cannot be produced right now. */
+async function donationPaidAttachments(donationId: string): Promise<DocumentEmailAttachment[] | undefined> {
+  try {
+    const [{ ensureDonationDocuments }, { donationAttachments }, { getServerBaseUrl }] = await Promise.all([
+      import("@/lib/certificates/issue"),
+      import("@/lib/certificates/generate"),
+      import("@/lib/server-base-url"),
+    ]);
+    const docs = await ensureDonationDocuments(donationId);
+    if (!docs) return undefined;
+    return await donationAttachments(docs, await getServerBaseUrl());
+  } catch (error) {
+    console.error("dispatchEvent DONATION_PAID attachments failed", { donationId, error: error instanceof Error ? error.message : String(error) });
+    return undefined;
+  }
+}
+
 export async function dispatchDonationPaid(donationId: string): Promise<void> {
+  /* Minber al-Aqsa port 3: the certificate and receipt serials are minted here, at confirmation,
+     before anything is sent. Idempotent: a replayed callback finds the same records. A failure is
+     logged and never blocks the notifications. */
+  try {
+    const { ensureDonationDocuments } = await import("@/lib/certificates/issue");
+    await ensureDonationDocuments(donationId);
+  } catch (error) {
+    console.error("dispatchDonationPaid issue documents failed", { donationId, error: error instanceof Error ? error.message : String(error) });
+  }
   await dispatchEvent("DONATION_PAID", { donationId });
   try {
     const capi = await sendDonationServerConversions(donationId);
