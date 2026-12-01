@@ -6,7 +6,6 @@ import ts from "typescript";
 import * as calendar from "../../lib/admin/istanbul-calendar";
 import { addHomeSummaryDonation, emptyHomeDonationSummary, type SummaryDonation } from "../../lib/dashboard/home-donation-summary";
 import { donationPaymentEvidence } from "../../lib/donations/payment-evidence";
-import { dialogPaymentIssue } from "../../lib/minbar/dialog-payment-validation";
 
 const range = { monthStart: new Date("2026-09-30T21:00:00Z"), todayStart: new Date("2026-10-25T21:00:00Z"), now: new Date("2026-10-26T12:00:00Z") };
 const row: SummaryDonation = { status: "PAID", paidAt: new Date("2026-10-26T11:00:00Z"), createdAt: new Date("2026-09-29T00:00:00Z"), amountUSD: 120, totalAmount: 120, teamSupport: 20, currency: "USD" };
@@ -54,20 +53,10 @@ test("historical recurring bank code is recovered for display without exposing r
   assert.doesNotMatch(JSON.stringify(result), /private/);
 });
 
-const valid = { guest: true, firstName: "Fixture", lastName: "Donor", email: "fixture@example.test", phoneValid: true, cardRequired: true, savedCard: false, card: { cardNumber: "4111111111111111", expiryDate: "12/39", cvv: "123", cardholderName: "Fixture" } };
-test("popup identifies missing donor fields before payment processing", () => {
-  assert.equal(dialogPaymentIssue({ ...valid, firstName: "" })?.field, "firstName");
-  assert.equal(dialogPaymentIssue({ ...valid, lastName: "" })?.field, "lastName");
-  assert.equal(dialogPaymentIssue({ ...valid, email: "bad@" })?.field, "email");
-  assert.equal(dialogPaymentIssue({ ...valid, phoneValid: false })?.field, "phone");
-});
-test("popup distinguishes invalid cards from saved-card CVC and preserves wallet path", () => {
-  assert.equal(dialogPaymentIssue(valid), null);
-  assert.equal(dialogPaymentIssue({ ...valid, card: { ...valid.card, cardNumber: "4111111111111112" } })?.field, "cardNumber");
-  assert.equal(dialogPaymentIssue({ ...valid, card: { ...valid.card, cardholderName: "" } })?.field, "cardholderName");
-  assert.equal(dialogPaymentIssue({ ...valid, savedCard: true, card: { ...valid.card, cvv: "" } })?.field, "cvv");
-  assert.equal(dialogPaymentIssue({ ...valid, cardRequired: false, card: { cardNumber: "", expiryDate: "", cvv: "", cardholderName: "" } }), null);
-});
+// Minber's payment popup validation (lib/minbar/dialog-payment-validation) belongs to Minber's public
+// donation dialog, which is payment flow and not ported: those two cases are skipped.
+test("popup identifies missing donor fields before payment processing", { skip: "Minber's public payment popup is not ported (payment rule)" }, () => {});
+test("popup distinguishes invalid cards from saved-card CVC and preserves wallet path", { skip: "Minber's public payment popup is not ported (payment rule)" }, () => {});
 
 
 test("home summary route preserves numeric metrics, separates date labels and paginates read-only after authorization", async () => {

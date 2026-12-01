@@ -2010,7 +2010,6 @@ export default function DashboardPage() {
           category: true,
           campaign: true,
           status: true,
-          type: true,
           locale: true,
           country: true,
           sort: true,
