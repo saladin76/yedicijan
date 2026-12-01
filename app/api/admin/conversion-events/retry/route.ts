@@ -10,7 +10,8 @@ function readString(value: unknown): string | null {
 
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
-  const denied = requireAdminOrDashboardPermission(session, "ads");
+  // "platformConnectionsTest" as in Minber al-Aqsa, or "ads" for Yedicihan's own conversion-events page.
+  const denied = requireAdminOrDashboardPermission(session, "platformConnectionsTest") && requireAdminOrDashboardPermission(session, "ads");
   if (denied) return denied;
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;

@@ -24,6 +24,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DONATION_PROVIDER_OPTIONS } from "@/lib/dashboard/donation-provider-filter";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -86,7 +87,8 @@ export interface ExportFormState {
   end: string;
   categoryId: string;
   campaignId: string;
-  status: "all" | "PAID" | "FAILED";
+  /** RESOLVED = successful and failed; PENDING = awaiting the gateway's confirmation (ported from Minber al-Aqsa). */
+  status: "all" | "RESOLVED" | "PAID" | "PENDING" | "FAILED";
   locale: string;
   country: string;
   /** Classified donation source (Donation.sourceChannel); "all" or unset = no filter. */
@@ -356,9 +358,11 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
               >
                 <SelectTrigger className="text-right"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">الكل</SelectItem>
+                  <SelectItem value="all">كل الحالات (مع غير المحسومة)</SelectItem>
+                  <SelectItem value="RESOLVED">ناجح وفاشل فقط</SelectItem>
                   <SelectItem value="PAID">ناجح</SelectItem>
                   <SelectItem value="FAILED">فاشل</SelectItem>
+                  <SelectItem value="PENDING">محاولات بحاجة لتحقق</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -403,6 +407,15 @@ export function ExportReportDialog(props: ExportReportDialogProps) {
               </Select>
             </div>
           )}
+
+          {/* Payment gateway (stored metadata only): shown when the page passes a provider value. */}
+          {state.provider !== undefined ? <div className="space-y-1.5">
+            <Label htmlFor="export-provider" className="text-xs font-medium text-slate-600">بوابة الدفع</Label>
+            <Select value={state.provider} onValueChange={value => setField("provider", value)}>
+              <SelectTrigger id="export-provider" className="text-right"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">كل البوابات</SelectItem>{DONATION_PROVIDER_OPTIONS.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+            </Select>
+          </div> : null}
 
           {/* Sort */}
           {enabledFields.sort && (

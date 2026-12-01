@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { mergeDonationSourceFilter } from '@/lib/dashboard/donation-source-filter';
 import { mergeDonationProviderFilter } from '@/lib/dashboard/donation-provider-filter';
-import { campaignCategoryWhere, donationCampaignWhere, donationCategoryWhere, donationCountryWhere, donationLocaleWhere, idOrIn } from '@/lib/dashboard/donation-multi-filter';
+import { idOrIn } from '@/lib/dashboard/donation-multi-filter';
+import { dashboardLocaleWhere, dashboardCountryWhere } from '@/lib/dashboard/donation-location-scope';
+import { donationWhereForIds } from '@/lib/dashboard/donation-search';
+import { resolveDonationRelationFilterIds } from '@/lib/dashboard/donation-relation-filters';
 import { prisma } from '@/lib/prisma';
 import { getCurrentCalendarMonthIstanbulRange } from '@/lib/admin/current-calendar-month-utc';
 import { getServerSession } from 'next-auth';
@@ -24,9 +27,8 @@ function getDateRange(period: string, startParam?: string | null, endParam?: str
     ({ startDate, endDate } = istanbulDateKeysToUtcRange(startParam, endParam));
   } else if (period === 'all') {
     endDate = new Date();
-    startDate = new Date(endDate);
-    startDate.setFullYear(startDate.getFullYear() - 10);
-    startDate.setUTCHours(0, 0, 0, 0);
+    // "All time" means every record. It used to be "the last 10 years".
+    startDate = new Date(0);
     endDate.setUTCHours(23, 59, 59, 999);
   } else {
     endDate = endParam ? new Date(endParam + 'T23:59:59.999Z') : new Date();
@@ -43,42 +45,48 @@ function buildDonationWhere(
   startDate: Date,
   endDate: Date,
   categoryId: string | null,
-  campaignId: string | null
+  campaignId: string | null,
+  relationIds: Awaited<ReturnType<typeof resolveDonationRelationFilterIds>>
 ) {
-  const dateFilter = { createdAt: { gte: startDate, lte: endDate } };
-  const base: Record<string, unknown> = { ...dateFilter };
-  const campaignScope = donationCampaignWhere(campaignId);
-  const categoryScope = donationCategoryWhere(categoryId);
-  if (campaignScope) {
-    base.items = campaignScope.items;
-  } else if (categoryScope) {
-    base.OR = categoryScope.OR;
+  // Project/category filters are resolved once to donation ids (indexed), instead of asking Mongo to
+  // traverse the relation collections per row.
+  const filters: Record<string, unknown>[] = [
+    { createdAt: { gte: startDate, lte: endDate } },
+  ];
+  if (campaignId && campaignId !== 'all') {
+    filters.push(donationWhereForIds(relationIds.campaignDonationIds ?? []));
   }
-  return base;
+  if (categoryId && categoryId !== 'all') {
+    filters.push(donationWhereForIds(relationIds.categoryDonationIds ?? []));
+  }
+  return filters.length === 1 ? filters[0] : { AND: filters };
 }
 
 /** Same filters as buildDonationWhere but no date — all-time إيرادات (donation amountUSD sum) */
-function buildDonationWhereAllTime(categoryId: string | null, campaignId: string | null) {
-  const base: Record<string, unknown> = {};
-  const campaignScope = donationCampaignWhere(campaignId);
-  const categoryScope = donationCategoryWhere(categoryId);
-  if (campaignScope) {
-    base.items = campaignScope.items;
-  } else if (categoryScope) {
-    base.OR = categoryScope.OR;
+function buildDonationWhereAllTime(
+  categoryId: string | null,
+  campaignId: string | null,
+  relationIds: Awaited<ReturnType<typeof resolveDonationRelationFilterIds>>
+) {
+  const filters: Record<string, unknown>[] = [];
+  if (campaignId && campaignId !== 'all') {
+    filters.push(donationWhereForIds(relationIds.campaignDonationIds ?? []));
   }
-  return base;
+  if (categoryId && categoryId !== 'all') {
+    filters.push(donationWhereForIds(relationIds.categoryDonationIds ?? []));
+  }
+  return filters.length === 0 ? {} : filters.length === 1 ? filters[0] : { AND: filters };
 }
 
 // One value gives the same condition as before; "a,b" means any of them (#282).
 function mergeLocaleFilter(where: Record<string, unknown>, locale: string | null): Record<string, unknown> {
-  const lw = donationLocaleWhere(locale);
-  return lw ? { AND: [where, lw] } : where;
+  const filter = dashboardLocaleWhere(locale);
+  return filter ? { AND: [where, filter] } : where;
 }
 
 function mergeCountryFilter(where: Record<string, unknown>, country: string | null): Record<string, unknown> {
-  const cw = donationCountryWhere(country);
-  return cw ? { AND: [where, cw] } : where;
+  const filter = dashboardCountryWhere(country);
+  return filter ? { AND: [where, filter] } : where;
 }
 
 function mergeFilters(
@@ -96,7 +104,7 @@ function mergeFilters(
 function buildDonationItemWhere(
   startDate: Date,
   endDate: Date,
-  categoryId: string | null,
+  categoryCampaignIds: string[] | null,
   campaignId: string | null,
   locale: string | null,
   country: string | null,
@@ -113,11 +121,10 @@ function buildDonationItemWhere(
     ),
   };
   const campaignIds = idOrIn(campaignId);
-  const inCategory = campaignCategoryWhere(categoryId);
   if (campaignIds) {
     base.campaignId = campaignIds;
-  } else if (inCategory) {
-    base.campaign = inCategory;
+  } else if (categoryCampaignIds !== null) {
+    base.campaignId = { in: categoryCampaignIds };
   }
   return base;
 }
@@ -165,15 +172,16 @@ export async function GET(request: NextRequest) {
     const provider = searchParams.get('provider')?.trim() ?? null;
 
     const { startDate, endDate } = getDateRange(period, startParam, endParam);
+    const relationIds = await resolveDonationRelationFilterIds({ campaignId, categoryId });
     const donationWhere = mergeFilters(
-      buildDonationWhere(startDate, endDate, categoryId, campaignId),
+      buildDonationWhere(startDate, endDate, categoryId, campaignId, relationIds),
       locale,
       country,
       source,
       provider
     );
     const donationWhereAllTime = mergeFilters(
-      buildDonationWhereAllTime(categoryId, campaignId),
+      buildDonationWhereAllTime(categoryId, campaignId, relationIds),
       locale,
       country,
       source,
@@ -191,7 +199,7 @@ export async function GET(request: NextRequest) {
 
     const { monthStart, monthEnd } = getCurrentCalendarMonthIstanbulRange();
     const thisMonthDonationWhere = mergeFilters(
-      buildDonationWhere(monthStart, monthEnd, categoryId, campaignId),
+      buildDonationWhere(monthStart, monthEnd, categoryId, campaignId, relationIds),
       locale,
       country,
       source,
@@ -200,11 +208,56 @@ export async function GET(request: NextRequest) {
     const thisMonthPaidWhere = donationWhereAll(thisMonthDonationWhere, PAID_DONATION_FILTER);
 
     // Independent reads start now and run alongside the block below (same queries, same results; only overlapped).
-    const supportFeesP = prisma.donation.findMany({
-      where: paidWhere,
-      select: { amountUSD: true, amount: true, currency: true, totalAmount: true, teamSupport: true, fees: true },
-      take: 100000,
-    });
+    const toUSD = (
+      rows: {
+        amountUSD: number | null;
+        amount: number;
+        currency: string;
+        totalAmount: number;
+        teamSupport?: number | null;
+        fees?: number | null;
+      }[]
+    ) =>
+      rows.reduce(
+        (acc, r) => {
+          const usd = donationRowUsdApprox(r);
+          // `|| 1` was a divide-by-zero guard that silently changed the MEANING of the sum:
+          // with totalAmount = 0 the row stopped contributing its *share* of teamSupport and
+          // instead contributed `usd * teamSupport` outright, letting a single row dominate
+          // the whole card. A row we cannot prorate must contribute nothing, not something
+          // wrong. (Measured 2026-08-01: 0 settled rows have totalAmount <= 0 today, so this
+          // guards a future row rather than correcting a current number.)
+          const total = Number(r.totalAmount) || 0;
+          if (total > 0) {
+            acc.teamSupport += usd * ((r.teamSupport ?? 0) / total);
+            acc.fees += usd * ((r.fees ?? 0) / total);
+          }
+          return acc;
+        },
+        { teamSupport: 0, fees: 0 }
+      );
+    // Paged by id so a large period never loads every paid row at once (it used to stop at 100,000).
+    const supportFeesP = (async () => {
+      const SUPPORT_FEES_PAGE = 5000;
+      const totals = { teamSupport: 0, fees: 0 };
+      let cursor: string | undefined;
+      for (;;) {
+        const page = await prisma.donation.findMany({
+          where: paidWhere,
+          select: { id: true, amountUSD: true, amount: true, currency: true, totalAmount: true, teamSupport: true, fees: true },
+          orderBy: { id: "asc" },
+          take: SUPPORT_FEES_PAGE,
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        });
+        if (page.length === 0) break;
+        const part = toUSD(page);
+        totals.teamSupport += part.teamSupport;
+        totals.fees += part.fees;
+        if (page.length < SUPPORT_FEES_PAGE) break;
+        cursor = page[page.length - 1].id;
+      }
+      return totals;
+    })();
     /** All successful charges ever — ignores period / category / campaign query filters */
     const globalPaidWhere = { ...PAID_DONATION_FILTER };
     const globalPaidAggP = prisma.donation.aggregate({ _sum: { amountUSD: true }, where: globalPaidWhere });
@@ -252,7 +305,7 @@ export async function GET(request: NextRequest) {
       prisma.donationItem.aggregate({
         _sum: { amountUSD: true, amount: true },
         _count: { id: true },
-        where: buildDonationItemWhere(startDate, endDate, categoryId, campaignId, locale, country, source, provider),
+        where: buildDonationItemWhere(startDate, endDate, relationIds.categoryCampaignIds, campaignId, locale, country, source, provider),
       }),
       prisma.donationCategoryItem.aggregate({
         _sum: { amountUSD: true, amount: true },
@@ -319,36 +372,7 @@ export async function GET(request: NextRequest) {
     const campaignDonationsCount = campaignDonationsSum._count?.id ?? 0;
     const categoryDonationsCount = categoryDonationsSum._count?.id ?? 0;
 
-    const donationsForSupportFees = await supportFeesP;
-    const toUSD = (
-      rows: {
-        amountUSD: number | null;
-        amount: number;
-        currency: string;
-        totalAmount: number;
-        teamSupport?: number | null;
-        fees?: number | null;
-      }[]
-    ) =>
-      rows.reduce(
-        (acc, r) => {
-          const usd = donationRowUsdApprox(r);
-          // `|| 1` was a divide-by-zero guard that silently changed the MEANING of the sum:
-          // with totalAmount = 0 the row stopped contributing its *share* of teamSupport and
-          // instead contributed `usd * teamSupport` outright, letting a single row dominate
-          // the whole card. A row we cannot prorate must contribute nothing, not something
-          // wrong. (Measured 2026-08-01: 0 settled rows have totalAmount <= 0 today, so this
-          // guards a future row rather than correcting a current number.)
-          const total = Number(r.totalAmount) || 0;
-          if (total > 0) {
-            acc.teamSupport += usd * ((r.teamSupport ?? 0) / total);
-            acc.fees += usd * ((r.fees ?? 0) / total);
-          }
-          return acc;
-        },
-        { teamSupport: 0, fees: 0 }
-      );
-    const { teamSupport: teamSupportTotal, fees: feesTotal } = toUSD(donationsForSupportFees);
+    const { teamSupport: teamSupportTotal, fees: feesTotal } = await supportFeesP;
 
     const recentDonationsList = Array.isArray(recentDonations) ? recentDonations : [];
     const recentDonationsFormatted = recentDonationsList.map((d) => ({
