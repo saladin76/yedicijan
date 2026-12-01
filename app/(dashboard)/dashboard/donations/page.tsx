@@ -23,24 +23,18 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Plus,
   Search,
-  Edit,
   Trash2,
   Eye,
   ArrowUpDown,
   Download,
-  Loader2,
   MoreVertical,
   Link2,
   HandHeart,
+  ArrowDown,
+  ArrowUp,
+  RefreshCw,
 } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { PageHeaderSkeleton, FilterBarSkeleton, TableSkeleton } from '@/components/dashboard/skeletons';
@@ -50,6 +44,7 @@ import { Link, useRouter } from "@/i18n/routing";
 import { toast } from 'react-hot-toast';
 import DonationCountryFlag from '@/components/DonationCountryFlag';
 import { DonorAccountBadge } from '@/components/dashboard/DonorAccountBadge';
+import DonationDetailsDialog, { type DonationDetailsTarget } from '@/components/dashboard/DonationDetailsDialog';
 
 interface Donation {
   id: string;
@@ -95,6 +90,8 @@ export default function DonationsPage() {
   const [itemsPerPage] = useState(10);
   const [selectedDonations, setSelectedDonations] = useState<string[]>([]);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  // «عرض» opens the gateway details popup in place (ported from Minber al-Aqsa).
+  const [viewingDonation, setViewingDonation] = useState<DonationDetailsTarget | null>(null);
 
   // Search and the date/amount sort run on the server, across every page — the page used to
   // filter only the ten rows it had loaded, so donations on other pages never matched.
@@ -136,17 +133,40 @@ export default function DonationsPage() {
     }
   };
 
+  const sortableHeader = (label: string, field: keyof Donation) => (
+    <TableHead
+      className="text-right"
+      aria-sort={sortField === field ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => handleSort(field)}
+        className="inline-flex min-h-9 items-center gap-1.5 text-start hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        aria-label={`ترتيب حسب ${label}`}
+      >
+        {label}
+        {sortField === field
+          ? sortDirection === 'asc' ? <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+          : <ArrowUpDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />}
+      </button>
+    </TableHead>
+  );
+
   const handleDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this donation?')) return;
 
     setDeleteLoading(true);
     try {
       await axios.delete(`/api/donations/${id}`);
-      setDonations(donations.filter(donation => donation.id !== id));
+      setDonations((current) => current.filter((donation) => donation.id !== id));
       toast.success('Donation deleted successfully');
     } catch (error) {
-      console.error('Error deleting donation:', error);
-      toast.error('Failed to delete donation');
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        toast.error('Paid donations cannot be deleted. Edit it instead.');
+      } else {
+        console.error('Error deleting donation:', error);
+        toast.error('Failed to delete donation');
+      }
     } finally {
       setDeleteLoading(false);
     }
@@ -238,14 +258,25 @@ export default function DonationsPage() {
         <div className="flex flex-col gap-4">
           <div className="flex gap-4">
             <div className="relative flex-1">
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+              <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
               <Input
                 placeholder="البحث في التبرعات..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-4 pr-10"
+                className="pe-4 ps-10"
               />
             </div>
+            {selectedDonations.length > 0 && (
+              <Button
+                variant="destructive"
+                className="gap-2"
+                onClick={() => void handleBulkDelete()}
+                disabled={deleteLoading}
+              >
+                {deleteLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                حذف المحدد ({selectedDonations.length})
+              </Button>
+            )}
             <Button
               variant="outline"
               className="gap-2"
@@ -266,7 +297,7 @@ export default function DonationsPage() {
               <TableHead className="w-[50px]">
                 <input
                   type="checkbox"
-                  checked={selectedDonations.length === paginatedDonations.length}
+                  checked={paginatedDonations.length > 0 && paginatedDonations.every((donation) => selectedDonations.includes(donation.id))}
                   onChange={(e) => {
                     if (e.target.checked) {
                       setSelectedDonations(paginatedDonations.map(d => d.id));
@@ -281,10 +312,10 @@ export default function DonationsPage() {
               <TableHead className="w-10 px-2 text-center">
                 <span className="sr-only">دولة المتبرع</span>
               </TableHead>
-              <TableHead className="text-right">المبلغ</TableHead>
+              {sortableHeader("المبلغ", "totalAmount")}
               <TableHead className="text-right">العملة</TableHead>
-              <TableHead className="text-right">طريقة الدفع</TableHead>
-              <TableHead className="text-right">التاريخ</TableHead>
+              {sortableHeader("طريقة الدفع", "paymentMethod")}
+              {sortableHeader("التاريخ", "createdAt")}
               <TableHead className="text-right">المشاريع</TableHead>
               <TableHead className="text-center">الإجراءات</TableHead>
             </TableRow>
@@ -311,16 +342,16 @@ export default function DonationsPage() {
   {donation.donor.image ? (
     <img
       src={donation.donor.image}
-      alt={donation.donor.name}
+      alt={donation.donor.name ?? ""}
       className="w-8 h-8 rounded-full"
     />
   ) : (
     <div className="w-8 h-8 rounded-full bg-brand flex items-center justify-center text-white font-medium">
-      {donation.donor.name.charAt(0).toUpperCase()}
+      {(donation.donor.name || donation.donor.email || "?").charAt(0).toUpperCase()}
     </div>
   )}
   <div>
-    <p className="text-sm font-medium flex items-center gap-1">{donation.donor.name}<DonorAccountBadge status={donation.donor.accountStatus} /></p>
+    <p className="flex flex-wrap items-center gap-1 text-sm font-medium">{donation.donor.name || "—"}<DonorAccountBadge status={donation.donor.accountStatus} /></p>
     <p className="text-xs text-gray-500">{donation.donor.email}</p>
   </div>
 </div>
@@ -338,7 +369,7 @@ export default function DonationsPage() {
                 <TableCell>
                   <div className="flex flex-col gap-1">
                     {donation.items.map((item) => (
-                      <Link href={`/campaign/${(item.campaign as any).slug || item.campaign.id}`} key={item.campaign.id} className="text-sm text-brand flex gap-2">
+                      <Link href={`/campaign/${(item.campaign as { slug?: string | null }).slug || item.campaign.id}`} key={item.campaign.id} className="text-sm text-brand flex gap-2">
                         <Link2 className='w-5 h-5 text-brand' />
                         {item.campaign.title}
                       </Link>
@@ -349,19 +380,20 @@ export default function DonationsPage() {
                   <div className="flex justify-center">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="إجراءات">
                           <MoreVertical className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>إجراءات</DropdownMenuLabel>
-                        <DropdownMenuItem onClick={() => router.push(`/donations/${donation.id}`)}>
+                        <DropdownMenuItem onClick={() => setViewingDonation(donation)}>
                           <Eye className="w-4 h-4 ml-2" />
                           عرض
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           className="text-red-600"
+                          disabled={deleteLoading}
                           onClick={() => handleDelete(donation.id)}
                         >
                           <Trash2 className="w-4 h-4 ml-2" />
@@ -379,7 +411,7 @@ export default function DonationsPage() {
         {/* Pagination */}
         <div className="flex items-center justify-between p-4">
           <div className="text-sm text-gray-600">
-            Showing {((page - 1) * itemsPerPage) + 1} to {Math.min(page * itemsPerPage, filteredDonations.length)} of {filteredDonations.length} donations
+            Showing {filteredDonations.length ? ((page - 1) * itemsPerPage) + 1 : 0} to {((page - 1) * itemsPerPage) + filteredDonations.length} · page {page} of {Math.max(totalPages, 1)}
           </div>
           <div className="flex gap-2">
             <Button
@@ -394,13 +426,19 @@ export default function DonationsPage() {
               variant="outline"
               size="sm"
               onClick={() => setPage(page + 1)}
-              disabled={page * itemsPerPage >= filteredDonations.length}
+              disabled={page >= totalPages}
             >
               Next
             </Button>
           </div>
         </div>
       </Card>
+      <DonationDetailsDialog
+        open={viewingDonation !== null}
+        onOpenChange={(open) => { if (!open) setViewingDonation(null); }}
+        mode="payment"
+        donation={viewingDonation}
+      />
     </div>
   );
 }

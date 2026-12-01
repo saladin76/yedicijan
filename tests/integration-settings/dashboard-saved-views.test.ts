@@ -10,7 +10,7 @@ test("saved views: own or shared, author-only delete, revenue permission, only k
   assert.match(api, /q: \{ _id: \{ \$oid: id \}, ownerId: session\?\.user\?\.id \?\? "" \}/);
   assert.match(api, /requireAdminOrDashboardPermission\(session, "revenue"\)/);
   assert.match(api, /KEYS\.filter\(\(k\) => typeof raw\[k\] === "string"\)/);
-  assert.doesNotMatch(api, /donationProviderFilter|donationsTypeFilter/, "only filters this dashboard has");
+  assert.doesNotMatch(api, /donationsTypeFilter/, "only filters this dashboard has (the gateway filter is the owner's #39)");
 });
 test("the home dashboard saves, restores and deletes views", () => {
   assert.match(page, /fetch\("\/api\/admin\/dashboard-views"/);

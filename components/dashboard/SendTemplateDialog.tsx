@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { SmartWhatsappDialog } from "@/components/dashboard/SmartWhatsappDialog";
 import axios from "axios";
 import { toast } from "react-hot-toast";
 import { Dialog, DialogOverlay, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -43,7 +45,24 @@ interface TemplateRow {
   name: string;
 }
 
-export function SendTemplateDialog({ open, onOpenChange, channel, target }: Props) {
+/**
+ * Ported from Minber al-Aqsa: WhatsApp to one donor opens the smart WhatsApp dialog (reply window,
+ * service message, or an approved marketing template — the marketing one still needs the donor's
+ * WhatsApp opt-in); WhatsApp to many goes through the campaign editor. E-mail is unchanged.
+ */
+export function SendTemplateDialog(props: Props) {
+  if (props.channel === "whatsapp") {
+    if (props.target.kind === "user") return <SmartWhatsappDialog open={props.open} onOpenChange={props.onOpenChange} userId={props.target.userId} initialMode="UTILITY" />;
+    return <Dialog open={props.open} onOpenChange={props.onOpenChange}><DialogContent dir="rtl">
+      <DialogTitle>إرسال حملة واتساب</DialogTitle>
+      <p>اختر الجمهور والقالب المعتمد من محرر الحملات لمراجعة الإرسال الجماعي.</p>
+      <Button asChild><Link href="/dashboard/communication/campaigns/new">فتح محرر الحملات</Link></Button>
+    </DialogContent></Dialog>;
+  }
+  return <EmailTemplateDialog {...props} />;
+}
+
+function EmailTemplateDialog({ open, onOpenChange, channel, target }: Props) {
   const [templates, setTemplates] = React.useState<TemplateRow[]>([]);
   const [templatesLoading, setTemplatesLoading] = React.useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>("");

@@ -5,6 +5,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import DashboardLayoutClient from "./DashboardLayoutClient";
 import RenewalAlerts from "@/components/dashboard/RenewalAlerts";
+import { InboxPermissionsBoundary } from "@/components/dashboard/InboxPermissionsBoundary";
 import ar from "../../../i18n/messages/ar.json";
 
 export const metadata: Metadata = {
@@ -36,7 +37,11 @@ export default async function DashboardLayout({
   const locale = "ar";
   const messages = (ar ?? {}) as unknown as Record<string, string | Record<string, string>>;
 
+  // Minber al-Aqsa: the microphone Permissions-Policy of the conversation pages belongs to the document,
+  // so moving between them and other pages loads a fresh document (Minber wraps its root layout;
+  // Yedicihan has no root layout, and only dashboard pages move to and from these routes).
   return (
+    <InboxPermissionsBoundary>
     <DashboardLayoutClient
       session={session}
       messages={messages}
@@ -44,5 +49,6 @@ export default async function DashboardLayout({
     >
       <RenewalAlerts />{children}
     </DashboardLayoutClient>
+    </InboxPermissionsBoundary>
   );
 }

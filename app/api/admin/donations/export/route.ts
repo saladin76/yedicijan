@@ -10,7 +10,7 @@
  *   format=xlsx|csv (default xlsx)
  *   start, end       YYYY-MM-DD
  *   categoryId, campaignId, userId, referralId
- *   status           PAID | FAILED | all
+ *   status           PAID (settled) | PENDING (قيد التأكيد) | FAILED | RESOLVED | all
  *   locale, country
  *   sortBy           date | amount
  *   sortOrder        asc | desc
@@ -22,6 +22,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { donationSourceWhere } from "@/lib/dashboard/donation-source-filter";
 import { donationProviderWhere } from "@/lib/dashboard/donation-provider-filter";
+import { donationStatusWhere } from "@/lib/dashboard/donation-usd-revenue";
 import { donationCampaignWhere, donationCategoryWhere, donationCountryWhere, donationLocaleWhere } from "@/lib/dashboard/donation-multi-filter";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
@@ -74,7 +75,6 @@ export async function GET(request: NextRequest) {
       ...(userId && userId !== "all" && { donorId: userId }),
       ...(referralId && referralId !== "all" && { referralId }),
       ...(Object.keys(dateFilter).length > 0 && { createdAt: dateFilter }),
-      ...(status && ["PAID", "FAILED"].includes(status) && { status: status as "PAID" | "FAILED" }),
     };
     const categoryScope = donationCategoryWhere(categoryId) as Prisma.DonationWhereInput | null;
     if (categoryScope) {
@@ -91,6 +91,9 @@ export async function GET(request: NextRequest) {
     if (sourceFilter) filters.push(sourceFilter);
     const providerFilter = donationProviderWhere(sp.get("provider"));
     if (providerFilter) filters.push(providerFilter);
+    // ناجح / قيد التأكيد / فاشل, as the tables show them (ported from Minber al-Aqsa).
+    const statusWhere = donationStatusWhere(status);
+    if (statusWhere) filters.push(statusWhere);
     const where: Prisma.DonationWhereInput = filters.length > 1 ? { AND: filters } : baseWhere;
 
     const orderBy: Prisma.DonationOrderByWithRelationInput =
@@ -158,6 +161,8 @@ export async function GET(request: NextRequest) {
       status,
       locale,
       country,
+      source: sp.get("source"),
+      provider: sp.get("provider"),
       sortBy,
       sortOrder,
       total: rows.length,
@@ -202,6 +207,8 @@ function collectFilterDescriptors(args: {
   status: string | null;
   locale: string | null;
   country: string | null;
+  source: string | null;
+  provider: string | null;
   sortBy: string;
   sortOrder: string;
   total: number;
@@ -219,6 +226,8 @@ function collectFilterDescriptors(args: {
   if (args.status && args.status !== "all") out.push({ label: "الحالة", value: args.status });
   if (args.locale && args.locale !== "all") out.push({ label: "اللغة", value: args.locale });
   if (args.country && args.country !== "all") out.push({ label: "الدولة", value: args.country });
+  if (args.source && args.source !== "all") out.push({ label: "مصدر التبرع", value: args.source });
+  if (args.provider && args.provider !== "all") out.push({ label: "بوابة الدفع", value: args.provider === "__unset" ? "غير محدد" : args.provider });
   out.push({ label: "الفرز", value: `${args.sortBy === "amount" ? "بالقيمة" : "بالتاريخ"} • ${args.sortOrder === "asc" ? "تصاعدي" : "تنازلي"}` });
   out.push({ label: "عدد العمليات", value: String(args.total) });
   return out;

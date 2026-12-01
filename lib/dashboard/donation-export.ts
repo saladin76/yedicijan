@@ -19,6 +19,7 @@
  */
 
 import ExcelJS from "exceljs";
+import { exportCountryName, exportLanguageName, exportPaymentMethod, exportPaymentStatus } from "@/lib/dashboard/export-labels";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -101,14 +102,14 @@ interface ColSpec<T> {
 
 const DONATION_COLUMNS: ColSpec<DonationExportRow>[] = [
   { key: "id", header: "رقم العملية", width: 26, value: (r) => r.id },
-  { key: "status", header: "الحالة", width: 10, align: "center", value: (r) => r.status },
+  { key: "status", header: "الحالة", width: 16, align: "center", value: (r) => exportPaymentStatus(r.status, r.paidAt) },
   { key: "createdAt", header: "تاريخ الإنشاء", width: 19, numFmt: "yyyy-mm-dd hh:mm", value: (r) => r.createdAt },
   { key: "paidAt", header: "تاريخ الدفع", width: 19, numFmt: "yyyy-mm-dd hh:mm", value: (r) => r.paidAt },
   { key: "donorName", header: "اسم المتبرع", width: 24, value: (r) => r.donor.name ?? "" },
   { key: "donorEmail", header: "بريد المتبرع", width: 28, value: (r) => r.donor.email ?? "" },
   { key: "donorPhone", header: "هاتف المتبرع", width: 18, value: (r) => r.donor.phone ?? "" },
-  { key: "country", header: "الدولة", width: 10, align: "center", value: (r) => (r.donorCountryCode ?? r.donor.countryCode ?? "").toString().toUpperCase() },
-  { key: "locale", header: "اللغة", width: 8, align: "center", value: (r) => r.locale ?? "" },
+  { key: "country", header: "الدولة", width: 28, value: (r) => exportCountryName(r.donorCountryCode?.trim() || r.donor.countryCode) },
+  { key: "locale", header: "اللغة", width: 18, value: (r) => exportLanguageName(r.locale) },
   { key: "currency", header: "العملة", width: 10, align: "center", value: (r) => r.currency },
   { key: "amount", header: "مبلغ التبرع", width: 14, align: "right", numFmt: "#,##0.00", value: (r) => r.amount },
   { key: "teamSupport", header: "دعم الفريق", width: 14, align: "right", numFmt: "#,##0.00", value: (r) => r.teamSupport },
@@ -120,7 +121,7 @@ const DONATION_COLUMNS: ColSpec<DonationExportRow>[] = [
   { key: "categories", header: "الأقسام", width: 28, value: (r) => r.categories.map((c) => c.name).join("؛ ") },
   { key: "referralCode", header: "رمز الإحالة", width: 14, align: "center", value: (r) => r.referral?.code ?? "" },
   { key: "referralName", header: "اسم الإحالة", width: 24, value: (r) => r.referral?.name ?? "" },
-  { key: "paymentMethod", header: "وسيلة الدفع", width: 14, align: "center", value: (r) => r.paymentMethod ?? "" },
+  { key: "paymentMethod", header: "وسيلة الدفع", width: 18, align: "center", value: (r) => exportPaymentMethod(r.paymentMethod) },
   { key: "provider", header: "بوابة الدفع", width: 14, align: "center", value: (r) => r.provider ?? "" },
   { key: "providerOrderId", header: "مرجع البوابة", width: 24, value: (r) => r.providerOrderId ?? "" },
   { key: "providerErrorMessage", header: "سبب الفشل", width: 30, value: (r) => r.providerErrorMessage ?? "" },

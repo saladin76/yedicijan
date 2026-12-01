@@ -90,6 +90,8 @@ const Venus = ({ size, ...props }: LucideProps) => (
 );
 import { DonorAttributionJourney } from "@/components/dashboard/DonorAttributionJourney";
 import DonorContactStatus from "@/components/dashboard/DonorContactStatus";
+import { UserDonationsTable } from "@/components/dashboard/UserDonationsTable";
+import { SmartWhatsappDialog } from "@/components/dashboard/SmartWhatsappDialog";
 
 const CLARITY_PROJECT_ID =
   process.env.NEXT_PUBLIC_CLARITY_ID?.trim() || "u614k028k2";
@@ -329,7 +331,11 @@ export function ViewUserProfileDialog({
   const { convertToCurrency } = useCurrency();
   const { data: session } = useSession();
   const viewerIsAdmin = session?.user?.role === "ADMIN";
+  // Match the send buttons to what the APIs accept (ported from Minber al-Aqsa): email needs
+  // `templates`; WhatsApp is sent from the Communication Center, which needs `messages`.
+  const canSendEmail = userHasDashboardPermission(session?.user, "templates");
   const canOpenConversations = userHasDashboardPermission(session?.user, "messages");
+  const [smartWhatsappOpen, setSmartWhatsappOpen] = React.useState(false);
   const [sendDialog, setSendDialog] = React.useState<{
     open: boolean;
     channel: "email" | "whatsapp";
@@ -387,7 +393,7 @@ export function ViewUserProfileDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogOverlay className="fixed inset-0 bg-black/40" />
       <DialogContent
-        className="fixed left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-2xl max-h-[90vh] p-0 transform -translate-x-1/2 -translate-y-1/2 border border-border rounded-xl shadow-2xl bg-card overflow-hidden flex flex-col"
+        className="fixed left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-3xl max-h-[90vh] p-0 transform -translate-x-1/2 -translate-y-1/2 border border-border rounded-xl shadow-2xl bg-card overflow-hidden flex flex-col"
         {...({
           closeClassName:
             "left-3 top-3 right-auto text-white hover:text-white opacity-90 hover:opacity-100",
@@ -470,6 +476,8 @@ export function ViewUserProfileDialog({
                 />
               </div>
 
+              {/* Every donation of this donor; the default view is the successful rows «الإجمالي» sums. */}
+              <UserDonationsTable userId={user.id} formatMoney={formatMoney} />
               {user.role === "DONOR" && <DonorContactStatus userId={user.id} />}
 
               {/* Two-column info */}
@@ -657,15 +665,6 @@ export function ViewUserProfileDialog({
               </div>
 
               <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => setSendDialog({ open: true, channel: "whatsapp" })}
-                  disabled={!user.phone}
-                  title={!user.phone ? "لا يوجد رقم هاتف" : undefined}
-                  className="h-8 gap-1.5 bg-[#25D366] hover:bg-[#25D366]/90 text-white"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" /> واتساب
-                </Button>
                 {/* Minber al-Aqsa: every message sent to this donor, on every channel. */}
                 {canOpenConversations && (
                   <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
@@ -682,15 +681,30 @@ export function ViewUserProfileDialog({
                     </Link>
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  onClick={() => setSendDialog({ open: true, channel: "email" })}
-                  disabled={!user.email}
-                  title={!user.email ? "لا يوجد بريد إلكتروني" : undefined}
-                  className="h-8 gap-1.5 bg-brand hover:bg-brand/90"
-                >
-                  <Mail className="w-3.5 h-3.5" /> بريد
-                </Button>
+                {/* Smart WhatsApp (ported from Minber al-Aqsa): reply window, service message or an approved
+                    marketing template; a marketing template still needs the donor's WhatsApp opt-in. */}
+                {canOpenConversations && (
+                  <Button
+                    size="sm"
+                    onClick={() => setSmartWhatsappOpen(true)}
+                    disabled={!user.phone}
+                    title={!user.phone ? "لا يوجد رقم هاتف" : "فتح التواصل الذكي عبر واتساب"}
+                    className="h-8 gap-1.5 bg-[#25D366] hover:bg-[#25D366]/90 text-white"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> واتساب
+                  </Button>
+                )}
+                {canSendEmail && (
+                  <Button
+                    size="sm"
+                    onClick={() => setSendDialog({ open: true, channel: "email" })}
+                    disabled={!user.email}
+                    title={!user.email ? "لا يوجد بريد إلكتروني" : undefined}
+                    className="h-8 gap-1.5 bg-brand hover:bg-brand/90"
+                  >
+                    <Mail className="w-3.5 h-3.5" /> بريد
+                  </Button>
+                )}
               </div>
             </div>
           </>
@@ -698,12 +712,21 @@ export function ViewUserProfileDialog({
       </DialogContent>
 
       {user && (
-        <SendTemplateDialog
-          open={sendDialog.open}
-          onOpenChange={(open) => setSendDialog((prev) => ({ ...prev, open }))}
-          channel={sendDialog.channel}
-          target={{ kind: "user", userId: user.id }}
-        />
+        <>
+          <SendTemplateDialog
+            open={sendDialog.open}
+            onOpenChange={(open) => setSendDialog((prev) => ({ ...prev, open }))}
+            channel={sendDialog.channel}
+            target={{ kind: "user", userId: user.id }}
+          />
+          <SmartWhatsappDialog
+            open={smartWhatsappOpen}
+            onOpenChange={setSmartWhatsappOpen}
+            userId={user.id}
+            userName={user.name}
+            phone={user.phone}
+          />
+        </>
       )}
     </Dialog>
   );

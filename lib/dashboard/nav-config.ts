@@ -135,14 +135,26 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
       { key: "team", title: "الفريق", href: "/dashboard/users/team", icon: "userCog", keywords: ["team", "staff", "permissions", "صلاحيات"] },
       { key: "generalSettings", title: "تجديدات الخدمات", href: "/dashboard/renewals", icon: "repeat", adminOnly: true, keywords: ["renewal", "subscription", "billing", "expiry", "تجديد", "اشتراك", "دفع"] },
       { key: "generalSettings", title: "الإعدادات", href: "/dashboard/general/payment-gateways", icon: "settings", keywords: ["settings", "payment", "gateways"] },
-      { key: "logs", title: "الأمان وحالة الموقع", href: "/dashboard/security", icon: "shield", adminOnly: true, keywords: ["security", "emergency", "maintenance", "pause", "أمان", "طوارئ", "إيقاف"] },
+      { key: "logs", title: "الأمان وحالة الموقع", href: "/dashboard/security", icon: "shield", adminOnly: true, keywords: ["security", "emergency", "maintenance", "pause", "ip", "country", "block", "أمان", "طوارئ", "إيقاف", "حظر"] },
       { key: "logs", title: "سجلات النظام", href: "/dashboard/logs", icon: "scrollText", keywords: ["logs", "audit", "system"] },
     ],
   },
 ];
 
-export const DASHBOARD_NAV_HREFS_ORDERED: string[] =
-  DASHBOARD_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
+/**
+ * Pages that exist and are permission-guarded but are deliberately not in the
+ * sidebar (as in Minber al-Aqsa). They are only used as a last-resort landing page, so a staffer
+ * whose sole grant is one of these keys lands somewhere real instead of being
+ * bounced out of the dashboard. `ads` → the ads analytics page.
+ */
+export const DASHBOARD_UNLISTED_LANDINGS: { href: string; key: DashboardPermissionKey }[] = [
+  { href: "/dashboard/ads", key: "ads" },
+];
+
+export const DASHBOARD_NAV_HREFS_ORDERED: string[] = [
+  ...DASHBOARD_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href)),
+  ...DASHBOARD_UNLISTED_LANDINGS.map((l) => l.href),
+];
 
 export function dashboardHrefToPermissionKey(
   href: string,
@@ -151,7 +163,7 @@ export function dashboardHrefToPermissionKey(
     const found = g.items.find((i) => i.href === href);
     if (found) return found.key;
   }
-  return null;
+  return DASHBOARD_UNLISTED_LANDINGS.find((l) => l.href === href)?.key ?? null;
 }
 
 export function resolveActiveDashboardHref(pathname: string, hrefs: readonly string[]): string | null {

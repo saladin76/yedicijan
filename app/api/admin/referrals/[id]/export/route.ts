@@ -23,6 +23,7 @@ import {
   type ExportFormat,
 } from "@/lib/dashboard/donation-export";
 import { istanbulDateKeysToUtcRange } from "@/lib/admin/istanbul-calendar";
+import { donationStatusWhere } from "@/lib/dashboard/donation-usd-revenue";
 
 export async function GET(
   request: NextRequest,
@@ -72,7 +73,6 @@ export async function GET(
       referralId,
       ...(campaignId && campaignId !== "all" && { items: { some: { campaignId } } }),
       ...(Object.keys(dateFilter).length > 0 && { createdAt: dateFilter }),
-      ...(status && ["PAID", "FAILED"].includes(status) && { status: status as "PAID" | "FAILED" }),
     };
     if (categoryId && categoryId !== "all") {
       baseWhere.OR = [
@@ -82,6 +82,9 @@ export async function GET(
     }
 
     const donationFilters: Prisma.DonationWhereInput[] = [baseWhere];
+    // ناجح / قيد التأكيد / فاشل, as the tables show them (ported from Minber al-Aqsa).
+    const statusWhere = donationStatusWhere(status);
+    if (statusWhere) donationFilters.push(statusWhere);
     if (locale && locale !== "all") {
       donationFilters.push(
         locale === "__unset" ? { OR: [{ locale: null }, { locale: "" }] } : { locale }

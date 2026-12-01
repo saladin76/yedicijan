@@ -1,6 +1,7 @@
 /** Shape used by the dashboard «عرض الملف» profile card (users list + global dialog). */
 export interface UserProfileCardData {
   id: string;
+  accountStatus?: import("./donor-account").DonorAccountStatus;
   name: string | null;
   email: string | null;
   image: string | null;

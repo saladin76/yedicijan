@@ -31,7 +31,7 @@ export const PLATFORM_EXPECTATIONS: Record<AdPlatform, PlatformExpectations> = {
     labelAr: "Meta",
   },
   google: {
-    clickIds: ["gclid", "gbraid", "wbraid"],
+    clickIds: ["gclid", "gbraid", "wbraid", "dclid"],
     cookies: [],
     serverEvent: "Google Ads Conversion",
     browserEvent: "GA4 purchase",
@@ -86,6 +86,7 @@ export const PLATFORM_EXPECTATIONS: Record<AdPlatform, PlatformExpectations> = {
     browserEvent: null,
     labelAr: "غير إعلاني",
   },
+  unknown: { clickIds: [], cookies: [], serverEvent: null, browserEvent: null, labelAr: "مصدر غير معروف" },
 };
 
 /** True when value looks like an unresolved dynamic macro from an ad platform. */
