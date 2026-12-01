@@ -143,8 +143,9 @@ export function SeoPanel({ campaignId }: { campaignId: string }) {
   };
   const faq = parseFaq(fields.faqContent);
   const writeFaq = (items: { q: string; a: string }[]) => edit("faqContent", items.length ? JSON.stringify(items) : "");
-  const titleLimit = locale === "ja" || locale === "zh" ? 42 : 70;
-  const descriptionLimit = locale === "ja" || locale === "zh" ? 90 : 160;
+  // Minber shortens the limits for ja/zh; Yedicihan publishes neither language.
+  const titleLimit = 70;
+  const descriptionLimit = 160;
   const title = fields.seoTitle || document?.contentTitle || document?.defaultSeo.seoTitle || "";
   const description = fields.seoDescription || document?.contentDescription || document?.defaultSeo.seoDescription || "";
   const ogTitle = fields.ogTitle || title;
@@ -209,7 +210,7 @@ export function SeoPanel({ campaignId }: { campaignId: string }) {
         <div className="space-y-4">
           <section className="rounded-lg border bg-white p-4">
             <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Search className="h-4 w-4" />{dt("معاينة نتائج البحث")}</h4>
-            <div className="text-xs text-slate-500" dir="ltr">minberiaksa.org / {locale} / {document.slug}</div>
+            <div className="text-xs text-slate-500" dir="ltr">yedicihan.org / {locale} / {document.slug}</div>
             <p className="mt-2 break-words text-xl text-blue-800">{title || dt("لا يوجد عنوان")}</p>
             <p className="mt-2 break-words text-sm leading-6 text-slate-600">{description || dt("لا يوجد وصف")}</p>
             <p className="mt-2 text-xs text-slate-500">{dt("معاينة تقريبية؛ جوجل قد يختار مقتطفًا مختلفًا.")}</p>

@@ -107,7 +107,7 @@ export async function PUT(request: NextRequest) {
     if (body.cartUpsell !== undefined) {
       try {
         updateData.cartUpsell =
-          body.cartUpsell === null ? Prisma.JsonNull : (validateCartUpsellBody(body.cartUpsell) as unknown as Prisma.InputJsonValue);
+          body.cartUpsell === null ? null : (validateCartUpsellBody(body.cartUpsell) as unknown as Prisma.InputJsonValue);
       } catch (e) {
         return NextResponse.json({ error: e instanceof Error ? e.message : "Invalid cartUpsell" }, { status: 400 });
       }
