@@ -1297,6 +1297,9 @@ model GlobalSettings {
   /// `{ thanks: { ar: { title, body, … } }, receipt: {…}, receiptOrg: {…}, artwork: {…} }`.
   /// Shape and defaults in `lib/certificates/copy-defaults.ts`; null means the built-in text.
   certificateCopy      Json?
+  /// Homepage arrangement (/dashboard/homepage-layout): section order, visibility and which
+  /// items each list shows. Shape and defaults in `lib/minbar/home-layout.ts`; null = as designed.
+  homeLayout           Json?
 }
 
 /* ===================== MARKETING PLATFORM CONNECTIONS ===================== */

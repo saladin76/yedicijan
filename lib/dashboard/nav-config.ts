@@ -61,6 +61,7 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
       // Built, API-backed, and previously unreachable. Slides and ticker both control what the
       // PUBLIC site renders, so leaving them unlinked meant no one could edit live UI.
       { key: "slides", title: "الشرائح", href: "/dashboard/slides", icon: "images", keywords: ["slides", "slider", "hero"] },
+      { key: "siteContent", title: "ترتيب الصفحة الرئيسية", href: "/dashboard/homepage-layout", icon: "layoutTemplate", keywords: ["homepage", "home", "layout", "order", "sections", "arrange", "الرئيسية", "ترتيب", "أقسام", "أولوية", "priority"] },
       { key: "ticker", title: "شريط التبرعات", href: "/dashboard/ticker", icon: "ticket", keywords: ["ticker", "marquee"] },
       // Minber al-Aqsa content pages (port 2; dashboard side only — Yedicihan's public pages do not read them yet).
       { key: "siteContent", title: "المشاريع الكبرى", href: "/dashboard/super-categories", icon: "layers", keywords: ["super", "category", "programme", "landing", "أقسام", "برنامج"] },
