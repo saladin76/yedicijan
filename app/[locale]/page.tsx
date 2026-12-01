@@ -4,6 +4,8 @@ import { LOCALE_SEO, buildPageMetadata, SITE_URL } from "@/lib/seo";
 import type { Locale } from "@/lib/seo";
 import HomePageContent from "./_components/homepage/HomePageContent";
 import type { SlideItem } from "./_components/homepage/HeroSlider";
+import { homeDefaultPaths, homePoolPaths, resolveHomeLists, visibleSections } from "@/lib/minbar/home-layout";
+import { readHomeLayout } from "@/lib/minbar/home-layout-read";
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -85,23 +87,35 @@ export default async function HomePage({ params }: Props) {
   // as initial state. This eliminates the empty-section → skeleton → real-content swap
   // (which was the root cause of CLS=0.92) and avoids a client waterfall on hydration.
   // All requests run in parallel with a 3 s hard timeout each.
-  const [slidesData, campaignsData, categoriesData, postsData] = await Promise.all([
+  // The section layout (/dashboard/homepage-layout) is one cached settings read that runs
+  // alongside them. With the default layout it adds no request; a customised list reads its
+  // candidates from the same public API, also in parallel with the requests below.
+  const paths = homeDefaultPaths(locale);
+  const layoutRead = readHomeLayout().then(async (layout) => {
+    const poolPaths = homePoolPaths(locale, layout);
+    const pool = (path: string | undefined) =>
+      path ? safeFetch<{ items?: unknown[] }>(`${base}${path}`, { items: [] }).then((d) => (Array.isArray(d?.items) ? d.items : [])) : undefined;
+    const [projects, categories, posts] = await Promise.all([pool(poolPaths.projects), pool(poolPaths.categories), pool(poolPaths.posts)]);
+    return { layout, pools: { projects, categories, posts } };
+  });
+  const [slidesData, campaignsData, categoriesData, postsData, { layout, pools }] = await Promise.all([
     safeFetch<{ items?: SlideItem[] }>(
-      `${base}/api/slides?locale=${locale}`,
+      `${base}${paths.slides}`,
       { items: [] }
     ),
     safeFetch<{ items?: unknown[]; nextCursor?: string | null; hasMore?: boolean }>(
-      `${base}/api/campaigns?limit=6&sortBy=priority&locale=${locale}`,
+      `${base}${paths.campaigns}`,
       { items: [], hasMore: false }
     ),
     safeFetch<{ items?: unknown[] }>(
-      `${base}/api/categories?locale=${locale}&limit=12&sortBy=order`,
+      `${base}${paths.categories}`,
       { items: [] }
     ),
     safeFetch<{ items?: unknown[] }>(
-      `${base}/api/posts?locale=${locale}&limit=3`,
+      `${base}${paths.posts}`,
       { items: [] }
     ),
+    layoutRead,
   ]);
 
   const initialSlides = Array.isArray(slidesData?.items) ? slidesData.items : [];
@@ -111,6 +125,17 @@ export default async function HomePage({ params }: Props) {
   const initialHasMore = Boolean(campaignsData?.hasMore);
   const initialCategories = (categoriesData?.items as Parameters<typeof HomePageContent>[0]["initialCategories"]) ?? [];
   const initialPosts = (postsData?.items as Parameters<typeof HomePageContent>[0]["initialPosts"]) ?? [];
+  type Props0 = Parameters<typeof HomePageContent>[0];
+  const homeLists = resolveHomeLists(layout, {
+    campaigns: initialCampaigns,
+    categories: initialCategories,
+    posts: initialPosts,
+    pools: {
+      projects: pools.projects as Props0["initialCampaigns"] | undefined,
+      categories: pools.categories as Props0["initialCategories"] | undefined,
+      posts: pools.posts as Props0["initialPosts"] | undefined,
+    },
+  });
 
   // Preload the LCP image with a srcset that matches what the browser will actually
   // request. We use Cloudinary URLs directly (not the /_next/image proxy) so the
@@ -142,6 +167,10 @@ export default async function HomePage({ params }: Props) {
         initialHasMore={initialHasMore}
         initialCategories={initialCategories}
         initialPosts={initialPosts}
+        sections={visibleSections(layout)}
+        projectCards={homeLists.projects}
+        categoryLinks={homeLists.categories}
+        newsPosts={homeLists.posts}
       />
     </>
   );

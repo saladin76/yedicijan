@@ -1211,6 +1211,9 @@ model GlobalSettings {
   cartUpsell           Json?
   quickDonation        Json?
   projectFilterOrder   Json?
+  /// Homepage arrangement (/dashboard/homepage-layout): section order, visibility and which
+  /// items each list shows. Shape and defaults in `lib/minbar/home-layout.ts`; null = as designed.
+  homeLayout           Json?
 }
 
 /* ===================== MARKETING PLATFORM CONNECTIONS ===================== */

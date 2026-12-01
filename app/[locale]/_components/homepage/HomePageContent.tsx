@@ -20,6 +20,15 @@ import CategoryIcon from "@/components/CategoryIcon";
 import { useTranslations, useLocale } from "next-intl";
 import { Link } from "@/i18n/routing";
 import type { CampaignCardData } from "../CampaignCard";
+import type { HomeSectionId } from "@/lib/minbar/home-layout";
+
+/**
+ * The design's section order (= `HOME_SECTION_IDS` in lib/minbar/home-layout,
+ * kept here so the client bundle does not carry the dashboard's labels). Used
+ * when the page passes no layout; /dashboard/homepage-layout can reorder or
+ * hide these. The hero and the quick-donation band always come first.
+ */
+const DESIGN_ORDER: readonly HomeSectionId[] = ["sevenWorlds", "projects", "reach", "howItWorks", "trust", "news"];
 
 // LiveDonationsTicker is a non-critical floating widget — keep it client-only
 // and below-the-fold so it doesn't pull its chunk into the LCP critical path.
@@ -55,6 +64,12 @@ interface HomePageContentProps {
   initialHasMore: boolean;
   initialCategories: CategoryItem[];
   initialPosts: PostItem[];
+  /** Visible sections in display order (/dashboard/homepage-layout); omitted = the design's order. */
+  sections?: readonly HomeSectionId[];
+  /** A customised list, already picked and ranked; omitted = rendered exactly as designed. */
+  projectCards?: CampaignCardData[];
+  categoryLinks?: CategoryItem[];
+  newsPosts?: PostItem[];
 }
 
 
@@ -64,6 +79,10 @@ const HomePage: React.FC<HomePageContentProps> = ({
   initialCampaigns,
   initialCategories,
   initialPosts,
+  sections = DESIGN_ORDER,
+  projectCards,
+  categoryLinks,
+  newsPosts,
 }) => {
   const t = useTranslations("HomePage");
   const tBlog = useTranslations("BlogCard");
@@ -76,7 +95,7 @@ const HomePage: React.FC<HomePageContentProps> = ({
   const [posts, setPosts] = useState<PostItem[]>(initialPosts);
 
   useEffect(() => {
-    if (categories.length > 0) return;
+    if (categoryLinks || categories.length > 0) return;
     let cancelled = false;
     fetch(`/api/categories?locale=${locale}&limit=12&sortBy=order`)
       .then((r) => (r.ok ? r.json() : { items: [] }))
@@ -93,7 +112,7 @@ const HomePage: React.FC<HomePageContentProps> = ({
   }, [locale]);
 
   useEffect(() => {
-    if (posts.length > 0) return;
+    if (newsPosts || posts.length > 0) return;
     let cancelled = false;
     axios
       .get("/api/posts", { params: { locale, limit: 3 } })
@@ -112,28 +131,27 @@ const HomePage: React.FC<HomePageContentProps> = ({
   const tr = useTranslations("HomeRedesign");
   const campaignImages = initialCampaigns.flatMap((c) => c.images?.slice(0, 1) ?? []).filter(Boolean);
 
-  return (
-    <div className="bg-offwhite">
-      <HomeHero
-        slides={initialSlides.length ? initialSlides : firstHeroImage ? [{ id: "fallback", title: "", description: "", image: firstHeroImage, showButton: false, buttonText: "", buttonLink: "", order: 0 }] : []}
-        fallbackImages={campaignImages.slice(0, 2)}
-      />
+  // A list left as designed renders exactly as before; a customised one arrives already picked.
+  const chips = categoryLinks ?? categories.slice(0, 6);
+  const cards = projectCards ?? initialCampaigns.slice(0, 6);
+  const news = newsPosts ?? posts.slice(0, 3);
 
-      {initialCampaigns.length > 0 && <QuickDonateBand campaigns={initialCampaigns} />}
+  // The movable sections, rendered below in the order /dashboard/homepage-layout sets.
+  const blocks: Record<HomeSectionId, React.ReactNode> = {
+    sevenWorlds: <SevenWorlds />,
 
-      <SevenWorlds />
-
-      {/* ── Open projects ── */}
+    /* ── Open projects ── */
+    projects: (
       <section id="projects" className="border-y border-line bg-white py-16 sm:py-28">
         <div className="mx-auto max-w-7xl px-5 lg:px-6">
           <div className="mb-7 flex flex-col gap-5 sm:mb-10 sm:gap-6 lg:flex-row lg:items-end lg:justify-between">
             <SectionHeading eyebrow={tr("projectsEyebrow")} title={tr("projectsTitle")} mark={tr("projectsMark")} />
-            {categories.length > 0 && (
+            {chips.length > 0 && (
               <nav aria-label={tr("projectsEyebrow")} className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
                 <Link href="/campaigns" className="inline-flex h-11 shrink-0 items-center rounded-full bg-deep px-5 text-sm font-bold text-white">
                   {tr("all")}
                 </Link>
-                {categories.slice(0, 6).map((c) => (
+                {chips.map((c) => (
                   <Link
                     key={c.id}
                     href={`/category/${c.slug || c.id}`}
@@ -151,7 +169,7 @@ const HomePage: React.FC<HomePageContentProps> = ({
             {/* Phones: one swipeable row (snap) instead of six stacked cards;
                 tablets and up: grid. */}
             <div className="-mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 [&::-webkit-scrollbar]:hidden">
-              {initialCampaigns.slice(0, 6).map((c, i) => (
+              {cards.map((c, i) => (
                 <CampaignCard key={c.id} campaign={c} isFeatured={i === 0} className="w-[84%] shrink-0 snap-center sm:w-auto" />
               ))}
             </div>
@@ -168,13 +186,14 @@ const HomePage: React.FC<HomePageContentProps> = ({
           </div>
         </div>
       </section>
+    ),
 
-      <ReachSection />
-      <HowItWorks images={campaignImages.slice(2, 4).length === 2 ? campaignImages.slice(2, 4) : campaignImages.slice(0, 2)} />
-      <TrustBand />
+    reach: <ReachSection />,
+    howItWorks: <HowItWorks images={campaignImages.slice(2, 4).length === 2 ? campaignImages.slice(2, 4) : campaignImages.slice(0, 2)} />,
+    trust: <TrustBand />,
 
-      {/* ── News ── */}
-      {posts.length > 0 && (
+    /* ── News ── */
+    news: news.length > 0 && (
         <section className="border-t border-line bg-white py-20 sm:py-24">
           <div className="mx-auto max-w-7xl px-5 lg:px-6">
             <div className="mb-10 flex items-end justify-between gap-6">
@@ -185,7 +204,7 @@ const HomePage: React.FC<HomePageContentProps> = ({
               </Link>
             </div>
             <div className="grid gap-6 md:grid-cols-3">
-              {posts.slice(0, 3).map((post) => (
+              {news.map((post) => (
                 <Link
                   key={post.id}
                   href={`/blog/${post.slug || post.id}`}
@@ -210,7 +229,21 @@ const HomePage: React.FC<HomePageContentProps> = ({
             </div>
           </div>
         </section>
-      )}
+      ),
+  };
+
+  return (
+    <div className="bg-offwhite">
+      <HomeHero
+        slides={initialSlides.length ? initialSlides : firstHeroImage ? [{ id: "fallback", title: "", description: "", image: firstHeroImage, showButton: false, buttonText: "", buttonLink: "", order: 0 }] : []}
+        fallbackImages={campaignImages.slice(0, 2)}
+      />
+
+      {initialCampaigns.length > 0 && <QuickDonateBand campaigns={initialCampaigns} />}
+
+      {sections.map((id) => (
+        <React.Fragment key={id}>{blocks[id]}</React.Fragment>
+      ))}
 
       <LiveDonationsTicker />
       <MobileDonateBar />
