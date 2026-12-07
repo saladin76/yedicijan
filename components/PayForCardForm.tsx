@@ -37,13 +37,14 @@ export function PayForCardForm({
 }: Props) {
   const t = useTranslations("DonationDialog");
 
+  // Card fields are hidden from session-recording tools (Clarity, Hotjar, ContentSquare and the like).
   return (
-    <div className="space-y-4" dir="ltr">
+    <div className="space-y-4" dir="ltr" data-clarity-mask="True" data-hj-suppress="" data-cs-mask="" data-private="">
       <div className="flex justify-center">
         <Cards
           number={cardDetails.cardNumber}
           expiry={cardDetails.expiryDate.replace("/", "")}
-          cvc={cardDetails.cvv}
+          cvc={"•".repeat(cardDetails.cvv.length)}
           name={cardDetails.cardholderName}
           focused={cardFocus as "name" | "number" | "expiry" | "cvc"}
         />
