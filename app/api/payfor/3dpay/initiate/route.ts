@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { publicOrigin } from "@/lib/public-origin";
 import crypto from "crypto";
@@ -8,6 +9,7 @@ import {
   formatPayForPurchAmount,
   payForLang,
   payForHash,
+  payForCallbackLocale,
 } from "@/lib/payfor";
 import {
   convertAmountInCurrencyToTry,
@@ -71,6 +73,10 @@ export async function POST(req: NextRequest) {
     if (session?.user?.id && donation.donorId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    // A settled donation is never sent to the bank again (double click, back button, replayed request).
+    if (donation.paidAt || donation.status === "PAID") {
+      return NextResponse.json({ error: "This donation is already paid", code: "ALREADY_PAID" }, { status: 409 });
+    }
     if (donation.status === "FAILED") {
       return NextResponse.json(
         { error: `Donation has already failed (status=${donation.status})` },
@@ -106,7 +112,7 @@ export async function POST(req: NextRequest) {
     // Use APP_URL env var so OkUrl/FailUrl match the bank's registered MerchantHomeUrl.
     // Without this, localhost:3000 is sent and the bank's 3D auth server rejects it.
     const origin = publicOrigin(req);
-    const locale = (body.locale ?? donation.locale ?? "en").toString().toLowerCase();
+    const locale = payForCallbackLocale((body.locale ?? donation.locale ?? "en").toString());
 
     const orderId = donation.id; // within 50 chars (ObjectId)
     const txnType = "Auth";
@@ -128,7 +134,7 @@ export async function POST(req: NextRequest) {
 
     // Hash = hex(SHA1(MbrId + OrderId + PurchAmount + OkUrl + FailUrl + TxnType + InstallmentCount + Rnd + MerchantPass))
     // Docs formula confirmed; MerchantID and UserCode are NOT part of the hash for this bank.
-    const hashInput = [mbrId, orderId, purchAmount, okUrl, failUrl, txnType, installmentCount, rnd, merchantPass].join("");
+    // The concatenation ends with MerchantPass, so it lives only inside payForHash and is never logged.
     const hash = payForHash({
       mbrId,
       orderId,
@@ -150,8 +156,6 @@ export async function POST(req: NextRequest) {
       txnType,
       installmentCount,
       rnd,
-      merchantPass: merchantPass.slice(0, 3) + "***", // partial for security
-      hashInput,
       hash,
       currency,
     });
@@ -165,7 +169,22 @@ export async function POST(req: NextRequest) {
         providerTxnType: txnType,
         // What we asked the bank to charge. The ok callback compares the bank's
         // PurchAmount against it, so a swapped amount can't settle the donation.
-        providerRaw: { payforRequest: { orderId, purchAmount, currency } },
+        // Kept alongside whatever was already recorded; the callbacks add the bank's answer next to it.
+        providerRaw: {
+          ...(typeof donation.providerRaw === "object" && donation.providerRaw && !Array.isArray(donation.providerRaw)
+            ? (donation.providerRaw as Record<string, unknown>)
+            : {}),
+          payforRequest: {
+            orderId,
+            purchAmount,
+            currency,
+            originalAmount: donation.totalAmount,
+            originalCurrency: donation.currency,
+            conversionRate: donation.totalAmount > 0 ? tryAmount / donation.totalAmount : null,
+            txnType,
+            createdAt: new Date().toISOString(),
+          },
+        } as Prisma.InputJsonValue,
       },
     });
 
@@ -234,9 +253,21 @@ export async function POST(req: NextRequest) {
       formFields.CardHolderName = savedCard.cardholderName ?? "";
     }
 
+    /* On the saved-card path `formFields` carries a decrypted card number, so the object is never
+       spread into a log: only the non-card, non-secret fields are named. */
     console.log("[PayFor INITIATE] Sending fields to bank:", {
-      ...formFields,
-      UserPass: "***",
+      MbrId: formFields.MbrId,
+      MerchantID: formFields.MerchantID,
+      SecureType: formFields.SecureType,
+      TxnType: formFields.TxnType,
+      InstallmentCount: formFields.InstallmentCount,
+      Currency: formFields.Currency,
+      OkUrl: formFields.OkUrl,
+      FailUrl: formFields.FailUrl,
+      OrderId: formFields.OrderId,
+      PurchAmount: formFields.PurchAmount,
+      Lang: formFields.Lang,
+      cardSource: formFields.Pan ? "saved" : "browser",
     });
 
     return NextResponse.json({

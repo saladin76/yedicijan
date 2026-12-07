@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { publicOrigin } from "@/lib/public-origin";
 import { prisma } from "@/lib/prisma";
 // Donate (success) CAPI now fires server-side from `dispatchDonationPaid`
@@ -12,28 +13,30 @@ import { prisma } from "@/lib/prisma";
 // get the signal on bank rejects.
 import { sendDonationFailedConversions } from "@/lib/tracking/donation-conversion-server";
 import { dispatchDonationPaid, dispatchEvent } from "@/lib/events/dispatch";
-import { verifyPayForRequestEcho, verifyPayForResponseHash } from "@/lib/payfor";
+import { mergePayForProviderRaw, payForCallbackLocale, payForErrorMessage, redactPayForResponse, verifyPayForRequestEcho, verifyPayForResponseHash } from "@/lib/payfor";
 
 export async function POST(req: NextRequest) {
   const origin = publicOrigin(req);
   const { searchParams } = new URL(req.url);
   const donationId = searchParams.get("donationId") || "";
-  const locale = (searchParams.get("locale") || "en").toLowerCase();
+  const locale = payForCallbackLocale(searchParams.get("locale"));
+  // The bank posts here; the result page is followed with GET, never by replaying the bank's POST.
+  const redirect = (url: URL) => NextResponse.redirect(url, 303);
 
   if (!donationId) {
-    return NextResponse.redirect(new URL(`/${locale}/donation-failed`, origin));
+    return redirect(new URL(`/${locale}/donation-failed`, origin));
   }
 
   const form = await req.formData();
   const raw = Object.fromEntries(form.entries());
 
   // Log full bank response for debugging
-  console.log("[PayFor OK] Bank response:", JSON.stringify(raw, null, 2));
+  console.log("[PayFor OK] Bank response:", JSON.stringify(redactPayForResponse(raw), null, 2));
 
   const orderId = String(raw.OrderId || raw.orderId || "");
   const procReturnCode = String(raw.ProcReturnCode || raw.ProcReturnCode?.toString?.() || raw.procReturnCode || "");
   const txnResult = String(raw.TxnResult || raw.txnResult || "");
-  const errorMessage = String(raw.ErrMsg || raw.ErrorMessage || raw.errorMessage || "");
+  const errorMessage = payForErrorMessage(raw);
   const authCode = String(raw.AuthCode || raw.authCode || "");
   const hostRefNum = String(raw.HostRefNum || raw.hostRefNum || "");
   const threeDStatus = String(raw["3DStatus"] ?? "");
@@ -74,7 +77,7 @@ export async function POST(req: NextRequest) {
             providerAuthCode: authCode || null,
             providerHostRefNum: hostRefNum || null,
             providerErrorMessage: `OrderId mismatch`,
-            providerRaw: raw as any,
+            providerRaw: mergePayForProviderRaw(donation.providerRaw, raw) as Prisma.InputJsonValue,
           },
         });
         return { ok: false as const, reason: "order_mismatch" as const };
@@ -110,10 +113,16 @@ export async function POST(req: NextRequest) {
                 : threeDStatus !== "1"
                   ? `3D Secure not completed (3DStatus ${threeDStatus || "empty"})`
                   : "Payment failed"),
-            providerRaw: raw as any,
+            providerRaw: mergePayForProviderRaw(donation.providerRaw, raw) as Prisma.InputJsonValue,
           },
         });
         return { ok: false as const, reason: "failed" as const };
+      }
+
+      /* Minber al-Aqsa treats an approval the bank did not sign (ResponseHash) as unconfirmed. Here it is
+         only recorded in the log for now: the rule is switched on once a real approval is seen to verify. */
+      if (!verifyPayForResponseHash(raw, process.env.PAYFOR_MERCHANT_PASS)) {
+        console.warn("[PayFor OK] approval accepted on the request echo; ResponseHash did not verify", { donationId: donation.id });
       }
 
       await tx.donation.update({
@@ -127,7 +136,7 @@ export async function POST(req: NextRequest) {
           providerAuthCode: authCode || null,
           providerHostRefNum: hostRefNum || null,
           providerErrorMessage: null,
-          providerRaw: raw as any,
+          providerRaw: mergePayForProviderRaw(donation.providerRaw, raw) as Prisma.InputJsonValue,
         },
       });
 
@@ -149,23 +158,23 @@ export async function POST(req: NextRequest) {
     });
 
     if (result.ok) {
-      void dispatchDonationPaid(donationId);
-      return NextResponse.redirect(new URL(`/${locale}/success/${donationId}`, origin));
+      // After the redirect is sent, and to completion: the receipt, alerts and conversions must not be dropped.
+      after(() => dispatchDonationPaid(donationId));
+      return redirect(new URL(`/${locale}/success/${donationId}`, origin));
     }
     if (result.reason === "failed") {
-      void dispatchEvent("DONATION_FAILED", { donationId });
-      void sendDonationFailedConversions(donationId);
+      after(() => Promise.allSettled([dispatchEvent("DONATION_FAILED", { donationId }), sendDonationFailedConversions(donationId)]));
     }
     if (result.reason === "order_mismatch") {
-      void sendDonationFailedConversions(donationId);
+      after(() => sendDonationFailedConversions(donationId));
     }
 
-    return NextResponse.redirect(
+    return redirect(
       new URL(`/${locale}/donation-failed?donationId=${encodeURIComponent(donationId)}`, origin)
     );
   } catch (e) {
     console.error("PayFor OK callback error:", e);
-    return NextResponse.redirect(
+    return redirect(
       new URL(`/${locale}/donation-failed?donationId=${encodeURIComponent(donationId)}`, origin)
     );
   }

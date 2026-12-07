@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { isValidLocale } from "@/lib/locales";
 
 export type PayForCurrencyCode = "949" | "840" | "978";
 
@@ -110,4 +111,52 @@ export function verifyPayForRequestEcho(response: Record<string, unknown>, merch
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * Record a bank response without discarding the request snapshot (ported from Minber al-Aqsa).
+ *
+ * `initiate` writes `payforRequest` into `providerRaw` — what we actually asked the bank to
+ * charge. Both callbacks used to overwrite the whole column with the bank's POST body, which
+ * threw that away, so reconciliation lost what the donor was asked to pay.
+ */
+export function mergePayForProviderRaw(
+  existing: unknown,
+  response: Record<string, unknown>
+): Record<string, unknown> {
+  const base =
+    typeof existing === "object" && existing && !Array.isArray(existing) ? (existing as Record<string, unknown>) : {};
+  return { ...base, payforResponse: response };
+}
 
+/**
+ * Strip anything card-shaped or secret out of a bank response before it is logged (ported from
+ * Minber al-Aqsa). The body is the bank's to shape, so keys are matched by name: a field we have
+ * never seen is redacted on the way in. The last four characters are kept when there are more.
+ */
+const PAYFOR_SENSITIVE_KEY = /pan|card *(no|number)|cvv|cvc|expiry|expdate|pass|secret|hash|mac/i;
+export function redactPayForResponse(raw: Record<string, unknown>): Record<string, unknown> {
+  const safe: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!PAYFOR_SENSITIVE_KEY.test(key)) {
+      safe[key] = value;
+      continue;
+    }
+    const text = String(value ?? "");
+    safe[key] = text.length > 4 ? `***${text.slice(-4)}` : "***";
+  }
+  return safe;
+}
+
+/** The bank's own reason for a decline. PayFor sends it as `ErrMsg`, not `ErrorMessage`. */
+export function payForErrorMessage(response: Record<string, unknown>): string {
+  for (const key of ["ErrMsg", "ErrorMessage", "errorMessage", "ErrorData"]) {
+    const value = String(response[key] ?? "").trim();
+    if (value) return value.slice(0, 300);
+  }
+  return "";
+}
+
+/** A locale taken from a callback URL is only used in a redirect path when it is one of ours. */
+export function payForCallbackLocale(value: string | null | undefined): string {
+  const v = String(value ?? "").toLowerCase();
+  return isValidLocale(v) ? v : "en";
+}
