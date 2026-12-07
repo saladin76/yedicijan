@@ -1221,7 +1221,20 @@
     "addedToCart": "Masuk keranjang — selesaikan atau tambah lagi",
     "addToCartFailed": "Gagal menambah ke keranjang",
     "multiOk": "Bisa pilih lebih dari satu",
-    "splitEach": "Dibagi rata: {amount} per negara"
+    "splitEach": "Dibagi rata: {amount} per negara",
+    "shareChoice": "Bagikan tautan pilihan ini",
+    "linkCopied": "Tautan disalin — terbuka dengan negara, bidang, dan jumlah yang sama",
+    "copyLink": "Salin tautan",
+    "customActive": "Jumlahnya adalah total per negara yang Anda tentukan — pilih jumlah di sini untuk membagi rata lagi",
+    "forWhom": "Atas nama:",
+    "forWhom_self": "Diri sendiri",
+    "forWhom_other": "Orang lain",
+    "behalfName": "Namanya (opsional)",
+    "onBehalfOf": "Atas nama: {name}",
+    "splitTitle": "Pembagian zakat Anda",
+    "splitCustomCta": "Tentukan jumlah tiap negara",
+    "splitEqualCta": "Bagi rata",
+    "amountFor": "Jumlah untuk {country}"
   },
   "Waqf": {
     "navLabel": "Dana wakaf",
@@ -1315,6 +1328,16 @@
     "fund_orphans_d": "Dukungan berkelanjutan untuk anak yatim dan keluarganya",
     "addToCart": "Tambah ke keranjang",
     "addedToCart": "Masuk keranjang — selesaikan atau tambah lagi",
-    "addToCartFailed": "Gagal menambah ke keranjang"
+    "addToCartFailed": "Gagal menambah ke keranjang",
+    "tabLink": "Tautan bagian ini",
+    "cardLink": "Salin tautan wakaf ini",
+    "copyLink": "Salin tautan",
+    "linkCopied": "Tautan disalin — bagikan kepada siapa pun",
+    "multiOk": "Anda bisa memilih lebih dari satu",
+    "choices": "{count, plural, other {# wakaf}}",
+    "emptyBasket": "Pilih dana atau proyek — sebanyak yang Anda mau, sahamnya terjumlah di sini",
+    "remove": "Hapus",
+    "multiPayNote": "Wakaf Anda masuk ke keranjang dan dibayar sekaligus",
+    "sharesObj": "{count, plural, other {# saham}}"
   }
 }

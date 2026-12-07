@@ -1221,7 +1221,20 @@
     "addedToCart": "Ajouté au panier — finalisez ou ajoutez-en",
     "addToCartFailed": "Impossible d’ajouter au panier",
     "multiOk": "Plusieurs choix possibles",
-    "splitEach": "Réparti à parts égales : {amount} par pays"
+    "splitEach": "Réparti à parts égales : {amount} par pays",
+    "shareChoice": "Partager le lien de ce choix",
+    "linkCopied": "Lien copié — il s'ouvre avec le même pays, domaine et montant",
+    "copyLink": "Copiez le lien",
+    "customActive": "Le montant est la somme fixée par pays — choisissez un montant ici pour répartir à parts égales",
+    "forWhom": "Pour :",
+    "forWhom_self": "Moi-même",
+    "forWhom_other": "Une autre personne",
+    "behalfName": "Son nom (facultatif)",
+    "onBehalfOf": "Au nom de : {name}",
+    "splitTitle": "Répartition de votre zakat",
+    "splitCustomCta": "Fixer le montant par pays",
+    "splitEqualCta": "Répartir à parts égales",
+    "amountFor": "Montant pour {country}"
   },
   "Waqf": {
     "navLabel": "Fonds de waqf",
@@ -1315,6 +1328,16 @@
     "fund_orphans_d": "Un soutien durable aux orphelins et à leurs familles",
     "addToCart": "Ajouter au panier",
     "addedToCart": "Ajouté au panier — finalisez ou ajoutez-en",
-    "addToCartFailed": "Impossible d’ajouter au panier"
+    "addToCartFailed": "Impossible d’ajouter au panier",
+    "tabLink": "Lien vers cet onglet",
+    "cardLink": "Copier le lien de ce waqf",
+    "copyLink": "Copiez le lien",
+    "linkCopied": "Lien copié — partagez-le",
+    "multiOk": "Vous pouvez en choisir plusieurs",
+    "choices": "{count, plural, one {# waqf choisi} other {# waqfs choisis}}",
+    "emptyBasket": "Choisissez un fonds ou un projet — autant que vous voulez, leurs parts s'additionnent ici",
+    "remove": "Retirer",
+    "multiPayNote": "Vos waqfs vont au panier et sont réglés en une seule fois",
+    "sharesObj": "{count, plural, one {# part} other {# parts}}"
   }
 }

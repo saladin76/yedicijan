@@ -1221,7 +1221,20 @@
     "addedToCart": "Añadido a la cesta — finaliza o añade más",
     "addToCartFailed": "No se pudo añadir a la cesta",
     "multiOk": "Puedes elegir varios",
-    "splitEach": "Repartido por igual: {amount} por país"
+    "splitEach": "Repartido por igual: {amount} por país",
+    "shareChoice": "Compartir el enlace de esta elección",
+    "linkCopied": "Enlace copiado — se abre con el mismo país, ámbito e importe",
+    "copyLink": "Copie el enlace",
+    "customActive": "El importe es la suma fijada por país — elija un importe aquí para repartir a partes iguales",
+    "forWhom": "En nombre de:",
+    "forWhom_self": "Mí mismo",
+    "forWhom_other": "Otra persona",
+    "behalfName": "Su nombre (opcional)",
+    "onBehalfOf": "En nombre de: {name}",
+    "splitTitle": "Reparto de su zakat",
+    "splitCustomCta": "Fijar el importe de cada país",
+    "splitEqualCta": "Repartir a partes iguales",
+    "amountFor": "Importe para {country}"
   },
   "Waqf": {
     "navLabel": "Fondos de waqf",
@@ -1315,6 +1328,16 @@
     "fund_orphans_d": "Apoyo duradero para huérfanos y sus familias",
     "addToCart": "Añadir a la cesta",
     "addedToCart": "Añadido a la cesta — finaliza o añade más",
-    "addToCartFailed": "No se pudo añadir a la cesta"
+    "addToCartFailed": "No se pudo añadir a la cesta",
+    "tabLink": "Enlace a esta pestaña",
+    "cardLink": "Copiar el enlace de este waqf",
+    "copyLink": "Copie el enlace",
+    "linkCopied": "Enlace copiado — compártalo con quien quiera",
+    "multiOk": "Puede elegir más de uno",
+    "choices": "{count, plural, one {# waqf elegido} other {# waqfs elegidos}}",
+    "emptyBasket": "Elija un fondo o un proyecto — tantos como quiera, sus participaciones se suman aquí",
+    "remove": "Quitar",
+    "multiPayNote": "Sus waqfs van al carrito y se pagan juntos, una sola vez",
+    "sharesObj": "{count, plural, one {# participación} other {# participaciones}}"
   }
 }

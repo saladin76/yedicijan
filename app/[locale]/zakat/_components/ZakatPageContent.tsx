@@ -10,13 +10,13 @@
  * Payment goes through the existing donation dialog, unchanged: the chosen country's
  * campaign in the "zakat" category (slug `zakat-<country>`), else the category itself.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import axios from "axios";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Baby, BadgeCheck, Calculator, Coins, Gem, Store, TrendingUp, Wallet, Camera, ClipboardCheck, Droplets, Globe2, HandCoins, Heart, HeartHandshake, House,
-  Landmark, Lock, LockOpen, Luggage, MapPin, MessageCircle, Receipt, ShieldCheck, Shirt, ShoppingCart, Sprout, Stethoscope, Tent, Truck, Wheat,
+  Landmark, Link2, Lock, LockOpen, Luggage, MapPin, MessageCircle, Receipt, ShieldCheck, Shirt, ShoppingCart, Sprout, Stethoscope, Tent, Truck, UserRound, Users, Wheat,
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
@@ -33,6 +33,7 @@ import { formatNumber } from "@/hooks/formatNumber";
 import { isolateLtr } from "@/lib/campaign/funding";
 import { computeZakat, KARAT_PURITY, NISAB_GRAMS, type Karat, type NisabStandard } from "@/lib/zakat/calc";
 import type { MetalPriceQuote } from "@/lib/zakat/metal-prices";
+import { splitEqually } from "@/lib/zakat/split";
 
 const DonationDialog = dynamic(() => import("@/components/DonationDialog"), { ssr: false });
 
@@ -194,13 +195,33 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
   const presets = AMOUNTS_USD.map((usd) => Math.round(usd * rate));
   const [amount, setAmount] = useState<number | null>(null);
   const [other, setOther] = useState("");
-  const payAmount = other ? num(other) : amount ?? presets[1];
+  // An amount from a shared link is in USD, shown in the visitor's currency until they change it.
+  const [linkUsd, setLinkUsd] = useState<number | null>(null);
+  const payAmount = other ? num(other) : amount ?? (linkUsd ? Math.round(linkUsd * rate * 100) / 100 : presets[1]);
+  const pickAmount = (a: number) => {
+    setAmount(a);
+    setOther("");
+    setLinkUsd(null);
+    setSplit("equal");
+  };
+  const typeAmount = (val: string) => {
+    setOther(val);
+    setLinkUsd(null);
+    setSplit("equal");
+  };
+
+  // With several countries: an equal split, or an amount the donor sets for each country.
+  const [split, setSplit] = useState<"equal" | "custom">("equal");
+  const [custom, setCustom] = useState<Record<string, string>>({});
+  // Whom the zakat is for: the donor, or someone they name (saved with the donation for the team).
+  const [forWhom, setForWhom] = useState<"self" | "other">("self");
+  const [behalfName, setBehalfName] = useState("");
+  const behalf = forWhom === "other" && behalfName.trim() ? t("onBehalfOf", { name: behalfName.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 40) }) : "";
+  const noteFor = (key: string) => `${t("navLabel")} — ${t(`dest_${key}`)} · ${fieldsText}${behalf ? ` · ${behalf}` : ""}`;
   // Where the money is recorded: the country's zakat campaign, else the zakat category, else the
   // site's category for that country. Payment is on the site only, so a country with none of
   // them (no category for it yet) is not offered until the team adds one.
   const payCategory = chosen ? null : category ?? countryCats[dest] ?? null;
-  const canPay = payAmount > 0 && Boolean(chosen || payCategory);
-  const canPress = canPay;
   const [dialogOpen, setDialogOpen] = useState(false);
   // Where each chosen country's share is recorded (same order as for one country).
   const targetFor = (key: string) => {
@@ -213,23 +234,34 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
     // A country category often has no photo; the cart then shows the page's own zakat photo.
     return cat ? { category: { id: cat.id, name: cat.name, image: cat.image || heroImage || null } } : null;
   };
-  const perCountry = Math.floor((payAmount / selectedDests.length) * 100) / 100;
+  const customOn = multi && split === "custom";
+  /** Each chosen country's amount: its own figure, or an equal share (the last takes the cents left). */
+  const equalShares = splitEqually(payAmount, selectedDests.length);
+  const amountOf = (key: string) => (customOn ? Math.round(num(custom[key] ?? "") * 100) / 100 : equalShares[selectedDests.indexOf(key)] ?? 0);
+  const totalToPay = customOn ? Math.round(selectedDests.reduce((n, k) => n + amountOf(k), 0) * 100) / 100 : payAmount;
+  const startCustom = () => {
+    setCustom(Object.fromEntries(selectedDests.map((k) => [k, String(amountOf(k))])));
+    setSplit("custom");
+  };
+  // One country pays through its own target; several go through the cart (a country without one is skipped).
+  const canPay = totalToPay > 0 && (multi || Boolean(chosen || payCategory));
+  const canPress = canPay;
   const { data: session } = useSession();
   const [adding, setAdding] = useState(false);
   /** Puts one line per chosen country in the cart. Returns false if nothing could be added. */
   const addAllToCart = async () => {
-    if (!(payAmount > 0) || adding) return false;
+    if (!(totalToPay > 0) || adding) return false;
     setAdding(true);
     try {
       let added = 0;
-      for (let i = 0; i < selectedDests.length; i++) {
-        const key = selectedDests[i];
+      for (const key of selectedDests) {
         const target = targetFor(key);
-        if (!target) continue;
-        // The last country takes the cents left by the even split, so the lines add up to the total.
-        const amount = i === selectedDests.length - 1 ? Math.round((payAmount - perCountry * (selectedDests.length - 1)) * 100) / 100 : perCountry;
+        // Equal split: the last country takes the cents left, so the lines add up to the total.
+        // Own amounts: a country left at 0 is skipped.
+        const amount = amountOf(key);
+        if (!target || !(amount > 0)) continue;
         await addLineToCart(
-          { ...target, amount, amountUSD: Math.round((amount / rate) * 100) / 100, currency: currencyCode, label: `${t("navLabel")} — ${t(`dest_${key}`)} · ${fieldsText}` },
+          { ...target, amount, amountUSD: Math.round((amount / rate) * 100) / 100, currency: currencyCode, label: noteFor(key).slice(0, 140) },
           Boolean(session?.user),
         );
         added++;
@@ -251,6 +283,34 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
       return;
     }
     if (await addAllToCart()) window.dispatchEvent(new CustomEvent(CART_OPEN_EVENT));
+  };
+
+  // A shared link preselects the choice: ?country=sudan,yemen&field=water&usd=250 (#pay).
+  const linkRead = useRef(false);
+  useEffect(() => {
+    if (!catsLoaded || linkRead.current) return;
+    linkRead.current = true;
+    const sp = new URLSearchParams(window.location.search);
+    const cs = (sp.get("country") ?? "").split(",").filter((k) => dests.some((d) => d.key === k));
+    if (cs.length) setDestPicks(cs);
+    const fs = (sp.get("field") ?? "").split(",").filter((k) => FIELDS.some((f) => f.key === k));
+    if (fs.length) setFieldKeys(fs.includes("any") ? ["any"] : fs);
+    const usd = parseFloat(sp.get("usd") ?? "");
+    if (usd > 0 && usd < 10_000_000) setLinkUsd(usd);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catsLoaded]);
+  const shareLink = async () => {
+    const u = new URL(`/${locale}/zakat`, window.location.origin);
+    u.searchParams.set("country", selectedDests.join(","));
+    if (!(fieldKeys.length === 1 && fieldKeys[0] === "any")) u.searchParams.set("field", fieldKeys.join(","));
+    if (!customOn && payAmount > 0) u.searchParams.set("usd", String(Math.round((payAmount / rate) * 100) / 100));
+    u.hash = "pay";
+    try {
+      await navigator.clipboard.writeText(u.toString());
+      toast.success(t("linkCopied"));
+    } catch {
+      window.prompt(t("copyLink"), u.toString());
+    }
   };
 
   // ── Calculator ──
@@ -293,6 +353,8 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
   const applyCalculated = () => {
     setOther(String(Math.round(result.zakat * 100) / 100));
     setAmount(null);
+    setLinkUsd(null);
+    setSplit("equal");
     document.getElementById("pay")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
@@ -324,7 +386,8 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
   );
   // Countries and fields: one compact row of pills, like the projects page's category row
   // (scrolls sideways on phones, wraps from sm up).
-  const pillRow = "flex gap-1 overflow-x-auto rounded-full bg-white/[0.06] p-1.5 ring-1 ring-white/10 [scrollbar-width:none] sm:flex-wrap sm:rounded-[22px] [&::-webkit-scrollbar]:hidden";
+  // Every country and field stays in sight on phones too (they wrap instead of scrolling away).
+  const pillRow = "flex flex-wrap gap-1 rounded-[22px] bg-white/[0.06] p-1.5 ring-1 ring-white/10";
   const pill = (on: boolean) =>
     `flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-bold transition-colors ${on ? "bg-white text-deep shadow-[0_8px_18px_-10px_rgba(0,0,0,.6)]" : "text-ice/85 hover:bg-white/10 hover:text-white"}`;
 
@@ -381,6 +444,10 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
               <h2 className="text-xl font-extrabold">{t("payTitle")}</h2>
               <span className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] text-ice/70"><Lock className="h-3.5 w-3.5 text-gold" />{t("payText")}</span>
             </div>
+            <button type="button" onClick={shareLink}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-3.5 text-[12.5px] font-bold text-white transition-colors hover:bg-white/15">
+              <Link2 className="h-4 w-4 text-gold" />{t("shareChoice")}
+            </button>
           </div>
 
           <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-7">
@@ -415,14 +482,14 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
             </fieldset>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 items-end gap-4 border-t border-white/10 pt-5 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-white/10 pt-5 lg:grid-cols-[minmax(0,1fr)_auto]">
             <fieldset className="min-w-0">
               <legend className="contents">{bandLabel(3, t("step2"))}</legend>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.6fr)]">
                 {presets.map((a) => {
-                  const on = !other && (amount ?? presets[1]) === a;
+                  const on = !customOn && !other && !linkUsd && (amount ?? presets[1]) === a;
                   return (
-                    <button key={a} type="button" aria-pressed={on} onClick={() => { setAmount(a); setOther(""); }}
+                    <button key={a} type="button" aria-pressed={on} onClick={() => pickAmount(a)}
                       className={`h-[52px] rounded-2xl border text-base font-extrabold tabular-nums transition-colors ${on ? "border-white bg-white text-deep" : "border-white/15 bg-white/[0.06] hover:border-white/40"}`}>
                       {money(a)}
                     </button>
@@ -430,27 +497,76 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
                 })}
                 <div className="relative col-span-4 sm:col-span-1">
                   <label htmlFor="z-other" className="sr-only">{t("otherAmount")}</label>
-                  <input id="z-other" inputMode="decimal" value={other} placeholder={t("otherAmount")} onChange={(e) => setOther(e.target.value)}
+                  <input id="z-other" inputMode="decimal" value={other || (linkUsd && !customOn ? String(payAmount) : "")} placeholder={t("otherAmount")} onChange={(e) => typeAmount(e.target.value)}
                     className="h-[52px] w-full rounded-2xl border border-dashed border-white/30 bg-transparent pe-12 ps-3 text-sm font-bold text-white placeholder:text-ice/60 focus:border-gold focus:outline-none" />
                   <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-xs font-bold text-ice/60">{currencyCode}</span>
                 </div>
               </div>
+              {customOn && <p className="mt-2 text-[11.5px] text-gold">{t("customActive")}</p>}
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-ice/70">{t("forWhom")}</span>
+                <div className="inline-flex rounded-full bg-white/[0.06] p-1 ring-1 ring-white/10">
+                  {([["self", UserRound], ["other", Users]] as const).map(([k, Icon]) => (
+                    <button key={k} type="button" aria-pressed={forWhom === k} onClick={() => setForWhom(k)} className={pill(forWhom === k)}>
+                      <Icon className={`h-4 w-4 ${forWhom === k ? "text-burgundy" : "text-gold"}`} />{t(`forWhom_${k}`)}
+                    </button>
+                  ))}
+                </div>
+                {forWhom === "other" && (
+                  <label className="min-w-0 flex-1 basis-48">
+                    <span className="sr-only">{t("behalfName")}</span>
+                    <input value={behalfName} maxLength={40} onChange={(e) => setBehalfName(e.target.value)} placeholder={t("behalfName")}
+                      className="h-10 w-full rounded-full border border-white/20 bg-transparent px-4 text-sm font-bold text-white placeholder:text-ice/55 focus:border-gold focus:outline-none" />
+                  </label>
+                )}
+              </div>
             </fieldset>
             <div className="lg:min-w-[260px]">
               <p className="mb-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs font-bold text-ice/80 lg:justify-start">
-                {selectedDests.map((k) => (
+                {/* Several countries are listed with their amounts just below. */}
+                {!multi && selectedDests.map((k) => (
                   <span key={k} className="inline-flex items-center gap-1">
                     <CategoryIcon name={DESTS.find((d) => d.key === k)?.icon} className={`h-3.5 w-5 ${k === "africa" ? "text-gold" : ""}`} />
                     {t(`dest_${k}`)}
                   </span>
                 ))}
-                <span className="text-white/30">·</span>{fieldsText}
+                {!multi && <span className="text-white/30">·</span>}{fieldsText}
               </p>
-              {multi && <p className="mb-2 text-center text-[11.5px] text-gold lg:text-start">{t("splitEach", { amount: money(perCountry) })}</p>}
-              <button type="button" disabled={!canPress} onClick={pay}
+              {multi && (
+                <div className="mb-3 rounded-2xl bg-white/[0.06] p-3 ring-1 ring-white/10">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-ice/80">{t("splitTitle")}</span>
+                    <button type="button" onClick={() => (customOn ? setSplit("equal") : startCustom())} className="text-[11.5px] font-extrabold text-gold underline-offset-2 hover:underline">
+                      {customOn ? t("splitEqualCta") : t("splitCustomCta")}
+                    </button>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {selectedDests.map((k) => (
+                      <li key={k} className="flex items-center justify-between gap-2 text-[13px]">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 font-bold">
+                          <CategoryIcon name={DESTS.find((d) => d.key === k)?.icon} className={`h-3.5 w-5 ${k === "africa" ? "text-gold" : ""}`} />
+                          {t(`dest_${k}`)}
+                        </span>
+                        {customOn ? (
+                          <label className="relative w-28 shrink-0">
+                            <span className="sr-only">{t("amountFor", { country: t(`dest_${k}`) })}</span>
+                            <input inputMode="decimal" dir="ltr" value={custom[k] ?? ""} placeholder="0" onChange={(e) => setCustom((c) => ({ ...c, [k]: e.target.value }))}
+                              className="h-9 w-full rounded-xl border border-white/20 bg-transparent pe-11 ps-2 text-end text-sm font-extrabold text-white focus:border-gold focus:outline-none" />
+                            <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-ice/60">{currencyCode}</span>
+                          </label>
+                        ) : (
+                          <b className="tabular-nums text-gold">{money(amountOf(k))}</b>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <button type="button" disabled={!canPress || adding} onClick={pay}
                 className="inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gold px-7 text-base font-extrabold text-deep shadow-[0_16px_30px_-16px_rgba(246,188,81,.9)] transition-transform hover:-translate-y-0.5 disabled:opacity-50">
-                <Heart className="h-5 w-5" />{t("payWith", { amount: money(payAmount) })}
+                <Heart className="h-5 w-5" />{t("payWith", { amount: money(totalToPay) })}
               </button>
+              {behalf && <p className="mt-1.5 text-center text-[11.5px] text-ice/75 lg:text-start">{behalf}</p>}
               <button type="button" disabled={!canPress || adding} onClick={() => void addAllToCart()}
                 className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/[0.06] text-sm font-extrabold text-white transition-colors hover:bg-white/15 disabled:opacity-50">
                 <ShoppingCart className="h-4 w-4 text-gold" />{t("addToCart")}
@@ -676,13 +792,13 @@ export default function ZakatPageContent({ prices }: { prices: MetalPriceQuote }
 
 
       {dialogOpen && !chosen && payCategory && (
-        <DonationDialog isOpen onClose={() => setDialogOpen(false)} categoryId={payCategory.id} categoryName={`${t("navLabel")} — ${t(`dest_${dest}`)}`} categoryImage={payCategory.image ?? undefined} initialDonationAmount={payAmount} note={`${t("navLabel")} — ${t(`dest_${dest}`)} · ${fieldsText}`} />
+        <DonationDialog isOpen onClose={() => setDialogOpen(false)} categoryId={payCategory.id} categoryName={`${t("navLabel")} — ${t(`dest_${dest}`)}`} categoryImage={payCategory.image ?? undefined} initialDonationAmount={payAmount} note={noteFor(dest)} />
       )}
       {dialogOpen && chosen && (
         <DonationDialog
           isOpen
           onClose={() => setDialogOpen(false)}
-          note={`${t("navLabel")} — ${t(`dest_${dest}`)} · ${fieldsText}`}
+          note={noteFor(dest)}
           campaignId={chosen.id}
           campaignTitle={chosen.title}
           campaignImage={chosen.images?.[0]}
