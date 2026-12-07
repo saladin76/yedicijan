@@ -44,13 +44,14 @@ test("zakat: several countries and fields, split evenly, one cart line per count
   const z = read("app/[locale]/zakat/_components/ZakatPageContent.tsx");
   assert.match(z, /const toggleDest = /);
   assert.match(z, /const toggleField = /);
-  assert.match(z, /const perCountry = Math\.floor\(\(payAmount \/ selectedDests\.length\) \* 100\) \/ 100;/);
+  // The even split lives in lib/zakat/split.ts (tested in zakat-waqf-multi.test.ts).
+  assert.match(z, /const equalShares = splitEqually\(payAmount, selectedDests\.length\);/);
   assert.match(z, /window\.dispatchEvent\(new CustomEvent\(CART_OPEN_EVENT\)\)/);
 });
 
 test("waqf: add to cart from the panel and the phone bar", () => {
   const w = read("app/[locale]/waqf/_components/WaqfPageContent.tsx");
-  assert.equal((w.match(/onClick=\{addToCart\}/g) ?? []).length, 2);
+  assert.equal((w.match(/onClick=\{\(\) => void addAllToCart\(\)\}/g) ?? []).length, 2);
   assert.match(w, /addLineToCart\(/);
 });
 
@@ -90,7 +91,9 @@ test("logic review: strict cart lines, choices saved on the donation, dialog res
   assert.match(d, /if \(note\) donationData\.note = note;/);
   assert.match(d, /setCurrentStep\(0\);\n\s+setDonationAmount\(0\);\n\s+setTeamSupport\(0\);/);
   const z = read("app/[locale]/zakat/_components/ZakatPageContent.tsx");
-  assert.equal((z.match(/note=\{`\$\{t\("navLabel"\)\}/g) ?? []).length, 2);
+  // Both dialogs carry the choices (country, fields, on behalf of) through noteFor().
+  assert.equal((z.match(/note=\{noteFor\(dest\)\}/g) ?? []).length, 2);
+  assert.match(z, /const noteFor = \(key: string\) => `\$\{t\("navLabel"\)\} — \$\{t\(`dest_\$\{key\}`\)\} · \$\{fieldsText\}/);
   const w = read("app/[locale]/waqf/_components/WaqfPageContent.tsx");
   assert.equal((w.match(/note=\{waqfNote\}/g) ?? []).length, 2);
   assert.doesNotMatch(w, /t\(`fund_\$\{fund\.key\}`\)/);

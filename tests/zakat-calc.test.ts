@@ -70,16 +70,17 @@ test("pages stay complete before the zakat / waqf categories exist", () => {
   assert.match(zakat, /ZAKAT_CATEGORY = /);
   assert.match(zakat, /COUNTRY_WORDS\[dest\]/);
   assert.match(zakat, /"\/images\/zakat-waqf\/zk-baskets\.jpg"/);
-  assert.match(zakat, /disabled=\{!canPress\}/);
+  assert.match(zakat, /disabled=\{!canPress \|\| adding\}/);
   assert.match(zakat, /const canPress = canPay;/);
   assert.match(waqf, /setProjects\(cat\?\.id \? catItems : camps\.filter\(isWaqfProject\)\)/);
   for (const k of ["water", "mosques", "education", "housing", "energy", "orphans"]) assert.match(waqf, new RegExp(`key: "${k}"`));
   // General waqf stays: funds of $50 shares, each going to its open project (or the waqf category).
-  assert.doesNotMatch(waqf, /setMode\("pick"\)/);
+  // The designated tab opens only when a link asks for it (?type=designated) and it is shown.
+  assert.match(waqf, /if \(linkMode === "pick"\) setMode\("pick"\);/);
   assert.doesNotMatch(waqf, /m === "pick" \|\| !loaded \|\| category/);
   assert.match(waqf, /const FUNDS: /);
-  assert.match(waqf, /giveCampaign = mode === "pick" \? target : fund\?\.project/);
-  assert.match(waqf, /giveCategory = mode === "general" && !fund\?\.project \? category/);
+  assert.match(waqf, /giveCampaign = single \? single\.project \?\? single\.fund\?\.project \?\? null : null/);
+  assert.match(waqf, /giveCategory = single\?\.fund && !single\.fund\.project \? category : null/);
   // Zakat pays into the country's category when there is no zakat category; never a dead button.
   assert.match(zakat, /COUNTRY_CATEGORY\[d\.key\]/);
   assert.match(zakat, /category \?\? countryCats\[dest\]/);

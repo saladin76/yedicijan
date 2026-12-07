@@ -1221,7 +1221,20 @@
     "addedToCart": "Sepete eklendi — tamamlayın ya da ekleyin",
     "addToCartFailed": "Sepete eklenemedi",
     "multiOk": "Birden fazla seçebilirsiniz",
-    "splitEach": "Eşit bölünür: ülke başına {amount}"
+    "splitEach": "Eşit bölünür: ülke başına {amount}",
+    "shareChoice": "Bu seçimin bağlantısını paylaş",
+    "linkCopied": "Bağlantı kopyalandı — aynı ülke, alan ve tutarla açılır",
+    "copyLink": "Bağlantıyı kopyalayın",
+    "customActive": "Tutar, her ülke için belirlediğiniz toplamdır — eşit bölmek için burada bir tutar seçin",
+    "forWhom": "Kimin adına:",
+    "forWhom_self": "Kendim",
+    "forWhom_other": "Başka biri",
+    "behalfName": "Adı (isteğe bağlı)",
+    "onBehalfOf": "Adına: {name}",
+    "splitTitle": "Zekâtınızın dağılımı",
+    "splitCustomCta": "Ülke tutarlarını belirle",
+    "splitEqualCta": "Eşit böl",
+    "amountFor": "{country} tutarı"
   },
   "Waqf": {
     "navLabel": "Vakıf fonları",
@@ -1315,6 +1328,16 @@
     "fund_orphans_d": "Yetimlere ve ailelerine kalıcı destek",
     "addToCart": "Sepete ekle",
     "addedToCart": "Sepete eklendi — tamamlayın ya da ekleyin",
-    "addToCartFailed": "Sepete eklenemedi"
+    "addToCartFailed": "Sepete eklenemedi",
+    "tabLink": "Bu bölümün bağlantısı",
+    "cardLink": "Bu vakfın bağlantısını kopyala",
+    "copyLink": "Bağlantıyı kopyalayın",
+    "linkCopied": "Bağlantı kopyalandı — dilediğinizle paylaşın",
+    "multiOk": "Birden fazla seçebilirsiniz",
+    "choices": "{count, plural, other {# vakıf}}",
+    "emptyBasket": "Bir fon veya proje seçin — dilediğiniz kadar seçebilirsiniz, hisseler burada toplanır",
+    "remove": "Kaldır",
+    "multiPayNote": "Vakıflarınız sepete eklenir ve tek seferde ödenir",
+    "sharesObj": "{count, plural, other {# hisse}}"
   }
 }

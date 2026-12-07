@@ -1221,7 +1221,20 @@
     "addedToCart": "Im Warenkorb — abschließen oder mehr hinzufügen",
     "addToCartFailed": "Konnte nicht hinzugefügt werden",
     "multiOk": "Mehrfachauswahl möglich",
-    "splitEach": "Gleich aufgeteilt: {amount} pro Land"
+    "splitEach": "Gleich aufgeteilt: {amount} pro Land",
+    "shareChoice": "Link zu dieser Auswahl teilen",
+    "linkCopied": "Link kopiert — er öffnet sich mit demselben Land, Bereich und Betrag",
+    "copyLink": "Link kopieren",
+    "customActive": "Der Betrag ist die Summe je Land — wählen Sie hier einen Betrag, um wieder gleich aufzuteilen",
+    "forWhom": "Für:",
+    "forWhom_self": "Mich selbst",
+    "forWhom_other": "Eine andere Person",
+    "behalfName": "Name (optional)",
+    "onBehalfOf": "Im Namen von: {name}",
+    "splitTitle": "Aufteilung Ihrer Zakat",
+    "splitCustomCta": "Betrag je Land festlegen",
+    "splitEqualCta": "Gleich aufteilen",
+    "amountFor": "Betrag für {country}"
   },
   "Waqf": {
     "navLabel": "Waqf-Fonds",
@@ -1315,6 +1328,16 @@
     "fund_orphans_d": "Dauerhafte Hilfe für Waisen und ihre Familien",
     "addToCart": "In den Warenkorb",
     "addedToCart": "Im Warenkorb — abschließen oder mehr hinzufügen",
-    "addToCartFailed": "Konnte nicht hinzugefügt werden"
+    "addToCartFailed": "Konnte nicht hinzugefügt werden",
+    "tabLink": "Link zu diesem Bereich",
+    "cardLink": "Link zu diesem Waqf kopieren",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link kopiert — teilen Sie ihn",
+    "multiOk": "Sie können mehrere wählen",
+    "choices": "{count, plural, one {# Waqf} other {# Waqfs}}",
+    "emptyBasket": "Wählen Sie einen Fonds oder ein Projekt — so viele Sie möchten, die Anteile werden hier addiert",
+    "remove": "Entfernen",
+    "multiPayNote": "Ihre Waqfs kommen in den Warenkorb und werden zusammen bezahlt",
+    "sharesObj": "{count, plural, one {# Anteil} other {# Anteile}}"
   }
 }

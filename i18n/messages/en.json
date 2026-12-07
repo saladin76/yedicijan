@@ -1221,7 +1221,20 @@
     "addedToCart": "Added to cart — check out or add more",
     "addToCartFailed": "Could not add to cart",
     "multiOk": "You can pick several",
-    "splitEach": "Shared equally: {amount} per country"
+    "splitEach": "Shared equally: {amount} per country",
+    "shareChoice": "Share a link to this choice",
+    "linkCopied": "Link copied — it opens with the same country, field and amount",
+    "copyLink": "Copy the link",
+    "customActive": "The amount is the sum you set per country — pick an amount here to split equally again",
+    "forWhom": "Given for:",
+    "forWhom_self": "Myself",
+    "forWhom_other": "Someone else",
+    "behalfName": "Their name (optional)",
+    "onBehalfOf": "On behalf of: {name}",
+    "splitTitle": "How your zakat is split",
+    "splitCustomCta": "Set each country's amount",
+    "splitEqualCta": "Split equally",
+    "amountFor": "Amount for {country}"
   },
   "Waqf": {
     "navLabel": "Waqf funds",
@@ -1315,6 +1328,16 @@
     "fund_orphans_d": "Lasting support for orphans and their families",
     "addToCart": "Add to cart",
     "addedToCart": "Added to cart — check out or add more",
-    "addToCartFailed": "Could not add to cart"
+    "addToCartFailed": "Could not add to cart",
+    "tabLink": "Link to this tab",
+    "cardLink": "Copy the link to this waqf",
+    "copyLink": "Copy the link",
+    "linkCopied": "Link copied — share it with anyone",
+    "multiOk": "You can choose more than one",
+    "choices": "{count, plural, one {# waqf} other {# waqfs}}",
+    "emptyBasket": "Choose a fund or a project — pick as many as you like and their shares add up here",
+    "remove": "Remove",
+    "multiPayNote": "Your waqfs go to the cart and are paid together, once",
+    "sharesObj": "{count, plural, one {# share} other {# shares}}"
   }
 }
