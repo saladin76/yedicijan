@@ -41,6 +41,9 @@ test("initiate never logs the merchant password or a card number, and refuses a 
   assert.ok(!/console\.log\([^)]*merchantPass/.test(initiate.replace(/\n/g, " ")));
   assert.ok(!initiate.includes("...formFields,\n      UserPass"));
   assert.ok(initiate.includes('code: "ALREADY_PAID"'));
+  // A new donation is created with status "PAID" and no paidAt: only paidAt may block it.
+  assert.ok(initiate.includes("if (donation.paidAt) {"));
+  assert.ok(!/status === "PAID"/.test(initiate));
   assert.ok(initiate.indexOf("ALREADY_PAID") < initiate.indexOf("prisma.donation.update"));
   // Yedicihan's own rules stay: emergency switch and gateway routing.
   assert.ok(initiate.includes("emergencyResponse(req)"));
