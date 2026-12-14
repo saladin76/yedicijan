@@ -148,19 +148,6 @@ export async function POST(req: NextRequest) {
       merchantPass,
     });
 
-    console.log("[PayFor INITIATE] Hash debug:", {
-      mbrId,
-      orderId,
-      purchAmount,
-      okUrl,
-      failUrl,
-      txnType,
-      installmentCount,
-      rnd,
-      hash,
-      currency,
-    });
-
     await prisma.donation.update({
       where: { id: donation.id },
       data: {
@@ -189,6 +176,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // The browser posts these fields straight to the bank, so they are returned here. Hash is the request
+    // signature and is public by design: it proves only that a callback is about this order, never payment.
+    // Approval is decided by the bank's ResponseHash in the OK callback (lib/payfor.ts decidePayForOkCallback).
     const formFields: Record<string, string> = {
       MbrId: mbrId,
       MerchantID: merchantId,
