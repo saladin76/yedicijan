@@ -5,11 +5,12 @@
  */
 import type { SyncClient } from "./types";
 import { missingConfigResult, notImplementedResult } from "./types";
+import { readStoredSecret } from "../secrets";
 
 export const syncX: SyncClient = async ({ connection }) => {
   const missing: string[] = [];
   if (!connection.accountId) missing.push("accountId");
-  if (!connection.accessToken) missing.push("accessToken");
+  if (!readStoredSecret(connection.accessToken)) missing.push("accessToken");
   if (missing.length > 0) {
     return missingConfigResult(
       missing,

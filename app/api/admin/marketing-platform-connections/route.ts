@@ -18,6 +18,7 @@ import {
 } from "@/lib/marketing/locales-countries";
 import {
   applySecretField,
+  MarketingSecretError,
   SECRET_FIELDS,
   redactSecretsFromMetadata,
 } from "@/lib/marketing/secrets";
@@ -156,8 +157,19 @@ export async function POST(request: NextRequest) {
     defaultCurrency: d.defaultCurrency ?? null,
     notes: d.notes ?? null,
   };
-  for (const f of SECRET_FIELDS) {
-    applySecretField(data, f, (d as Record<string, unknown>)[f]);
+  try {
+    for (const f of SECRET_FIELDS) {
+      applySecretField(data, f, (d as Record<string, unknown>)[f]);
+    }
+  } catch (error) {
+    // Fail closed: a secret is never stored in plaintext when the encryption key is missing or invalid.
+    if (error instanceof MarketingSecretError) {
+      return NextResponse.json(
+        { error: "Secret storage is not configured (MARKETING_SECRET_KEY)", code: error.code },
+        { status: 503 },
+      );
+    }
+    throw error;
   }
 
   const readiness = evaluateReadiness(platform, data, { enabled: data.enabled as boolean });

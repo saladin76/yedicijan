@@ -1,11 +1,13 @@
 import type { MarketingPlatformConnection } from "@prisma/client";
 import type { GoogleAdsCredentials } from "../google-ads-report";
+import { readStoredSecret } from "../secrets";
 
 export class SearchApiError extends Error {
   constructor(readonly code: string, readonly status = 502, readonly uncertain = false) { super(code); }
 }
+/** Decrypts stored secrets for server-side use only. Throws MarketingSecretError when they cannot be read (fail closed). */
 export function searchCredentials(row: MarketingPlatformConnection): GoogleAdsCredentials {
-  return { customerId: row.accountId || "", developerToken: row.developerToken || "", clientId: row.appId || "", clientSecret: row.clientSecret || "", refreshToken: row.refreshToken || "", managerId: row.managerAccountId || "", version: process.env.GOOGLE_ADS_API_VERSION || "v26" };
+  return { customerId: row.accountId || "", developerToken: readStoredSecret(row.developerToken) || "", clientId: row.appId || "", clientSecret: readStoredSecret(row.clientSecret) || "", refreshToken: readStoredSecret(row.refreshToken) || "", managerId: row.managerAccountId || "", version: process.env.GOOGLE_ADS_API_VERSION || "v26" };
 }
 export const credentialsReady = (c: GoogleAdsCredentials) => /^\d{10}$/.test(c.customerId.replaceAll("-", "")) && [c.developerToken, c.clientId, c.clientSecret, c.refreshToken].every(Boolean);
 /** Fields selected by the fixed queries in this module's callers. */
