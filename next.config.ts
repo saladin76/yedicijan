@@ -79,6 +79,74 @@ function buildSourceSha() {
   catch { return ""; }
 }
 
+/** Remote image origins, shared by next/image and the CSP img-src so the two cannot drift apart. */
+const remoteImagePatterns: NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]> = [
+  { protocol: "https", hostname: "res.cloudinary.com" },
+  { protocol: "https", hostname: "i.ibb.co" },
+  { protocol: "https", hostname: "yedicihan.org" },
+  { protocol: "https", hostname: "picsum.photos" },
+  { protocol: "https", hostname: "images.unsplash.com" },
+  { protocol: "https", hostname: "via.placeholder.com" },
+  { protocol: "https", hostname: "yedicihan.org" },
+  { protocol: "https", hostname: "muslimglobalrelief.org" },
+  { protocol: "https", hostname: "example.com" },
+  { protocol: "https", hostname: "img.youtube.com" },
+  { protocol: "https", hostname: "newarab.com" },
+  { protocol: "https", hostname: "i0.wp.com" },
+  { protocol: "https", hostname: "middleeastmonitor.com" },
+  { protocol: "https", hostname: "division.iium.edu.my" },
+];
+
+/**
+ * Security headers for every route. Origins are the ones the code actually loads:
+ * GTM and gtag (components/DeferredGTM.tsx, components/TrackingPixels.tsx), Meta pixel
+ * (connect.facebook.net, graph calls are server-side only), TikTok pixel (analytics.tiktok.com),
+ * X/Twitter uwt.js (static.ads-twitter.com), Clarity (components/MicrosoftClarity.tsx),
+ * Contentsquare (components/DeferredGTM.tsx), Google Fonts CSS (lib/templates/font.ts),
+ * YouTube/Vimeo/Maps iframes, and the Cloudinary and other image hosts above.
+ * The CSP ships as Report-Only: review the console/report output before switching to enforce.
+ */
+const TRACKER_SCRIPT_ORIGINS = [
+  "https://www.googletagmanager.com",
+  "https://www.google-analytics.com",
+  "https://connect.facebook.net",
+  "https://analytics.tiktok.com",
+  "https://static.ads-twitter.com",
+  "https://www.clarity.ms",
+  "https://scripts.clarity.ms",
+  "https://t.contentsquare.net",
+];
+
+function buildContentSecurityPolicy(isDev: boolean) {
+  const imageHosts = [...new Set(remoteImagePatterns.map((p) => `https://${p.hostname}`))];
+  const directives: Record<string, string[]> = {
+    "default-src": ["'self'"],
+    // 'unsafe-inline' is needed by the inline GTM/Meta/TikTok bootstrap snippets; 'unsafe-eval' only in dev.
+    "script-src": ["'self'", "'unsafe-inline'", ...(isDev ? ["'unsafe-eval'"] : []), ...TRACKER_SCRIPT_ORIGINS],
+    "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+    "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
+    "img-src": ["'self'", "data:", "blob:", ...imageHosts, "https://www.facebook.com", "https://www.google.com", "https://analytics.tiktok.com", "https://www.google-analytics.com", "https://www.googletagmanager.com", "https://static.ads-twitter.com"],
+    "media-src": ["'self'", "blob:", "https://res.cloudinary.com"],
+    "connect-src": ["'self'", "https://www.google-analytics.com", "https://region1.google-analytics.com", "https://analytics.google.com", "https://www.googletagmanager.com", "https://analytics.tiktok.com", "https://www.facebook.com", "https://connect.facebook.net", "https://analytics.twitter.com", "https://static.ads-twitter.com", "https://t.contentsquare.net", "https://www.clarity.ms", "https://c.clarity.ms", "https://k.clarity.ms"],
+    "frame-src": ["'self'", "https://www.youtube.com", "https://www.youtube-nocookie.com", "https://player.vimeo.com", "https://www.google.com", "https://www.googletagmanager.com"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'self'"],
+  };
+  return Object.entries(directives).map(([name, values]) => `${name} ${[...new Set(values)].join(" ")}`).join("; ");
+}
+
+const securityHeaders = (isDev: boolean) => [
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  // Global default. The inbox and conversation routes below override microphone for voice notes.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+  { key: "Content-Security-Policy-Report-Only", value: buildContentSecurityPolicy(isDev) },
+];
+
 const nextConfig: NextConfig = {
   env: { BUILD_SOURCE_SHA: buildSourceSha() },
   experimental: {
@@ -92,22 +160,7 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 2592000,
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     imageSizes: [16, 32, 64, 96, 128, 256, 384],
-    remotePatterns: [
-      { protocol: "https", hostname: "res.cloudinary.com" },
-      { protocol: "https", hostname: "i.ibb.co" },
-      { protocol: "https", hostname: "yedicihan.org" },
-      { protocol: "https", hostname: "picsum.photos" },
-      { protocol: "https", hostname: "images.unsplash.com" },
-      { protocol: "https", hostname: "via.placeholder.com" },
-      { protocol: "https", hostname: "yedicihan.org" },
-      { protocol: "https", hostname: "muslimglobalrelief.org" },
-      { protocol: "https", hostname: "example.com" },
-      { protocol: "https", hostname: "img.youtube.com" },
-      { protocol: "https", hostname: "newarab.com" },
-      { protocol: "https", hostname: "i0.wp.com" },
-      { protocol: "https", hostname: "middleeastmonitor.com" },
-      { protocol: "https", hostname: "division.iium.edu.my" },
-    ],
+    remotePatterns: remoteImagePatterns,
   },
   typescript: { ignoreBuildErrors: true },
   devIndicators: { position: "bottom-right" },
@@ -117,7 +170,9 @@ const nextConfig: NextConfig = {
   // Minber al-Aqsa #261: voice notes need browser microphone permission on the WhatsApp conversation pages.
   // Yedicihan sends no site-wide Permissions-Policy, so these two rules only make the policy explicit there.
   async headers() {
+    // Order matters: the global rule comes first so the route-specific Permissions-Policy below replaces it.
     return [
+      { source: "/:path*", headers: securityHeaders(process.env.NODE_ENV !== "production") },
       {
         source: "/dashboard/communication/inbox/:path*",
         headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), browsing-topics=()" }],
