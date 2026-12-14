@@ -2009,7 +2009,8 @@ const DonationDialog = ({
         if (paymentMethod === "CARD") {
           const newPan = cardDetails.cardNumber.replace(/\s/g, "");
 
-          // Save new card (fire-and-forget, non-blocking)
+          // Save new card (fire-and-forget, non-blocking). Only the PAN, expiry and name are sent,
+          // never the CVC. The server stores the PAN encrypted so saved-card charges can work later.
           if (
             useOwnCardForm &&
             !selectedCardId &&
@@ -2020,7 +2021,6 @@ const DonationDialog = ({
               .post("/api/credit-cards", {
                 cardNumber: newPan,
                 expiryDate: cardDetails.expiryDate,
-                cvc: cardDetails.cvv,
                 cardholderName: cardDetails.cardholderName || undefined,
               })
               .catch(() => {});

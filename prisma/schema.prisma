@@ -117,10 +117,13 @@ model CreditCard {
   userId         String   @db.ObjectId
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  cardNumber     String   // AES-256 encrypted full card number
+  // AES-256-GCM envelope "v2:<keyVersion>:<iv>:<tag>:<ciphertext>" (lib/card-crypto.ts).
+  // Legacy rows hold "<ivhex>:<cthex>" (AES-256-CBC) until scripts/migrate-card-encryption.ts runs.
+  // CVC is never stored in any form.
+  cardNumber     String
+  cardLast4      String?  // masked, non-secret; lets listings avoid decrypting
   cardType       String   // "visa" | "mastercard" | "amex" | "troy" | "unknown"
   expiryDate     String   // MM/YY stored as-is
-  cvc            String   // bcrypt-hashed
   cardholderName String?
 
   isDefault      Boolean  @default(false)
@@ -833,10 +836,10 @@ enum PaymentMethod {
   PAYPAL
 }
 //asd
+// CVV/CVC is never stored. Legacy `cvv` values are removed by scripts/migrate-card-encryption.ts.
 type CardDetails {
   cardNumber     String
   expiryDate     String
-  cvv            String
   cardholderName String
 }
 

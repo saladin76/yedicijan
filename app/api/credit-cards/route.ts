@@ -2,9 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { prisma } from "@/lib/prisma";
-import { encryptCard, hashCvc, detectCardType, decryptCard } from "@/lib/card-crypto";
+import {
+  CardCryptoError,
+  cardLast4,
+  decryptCard,
+  detectCardType,
+  encryptCard,
+} from "@/lib/card-crypto";
 
-// GET /api/credit-cards — list user's saved cards (masked)
+const CARD_STORAGE_UNAVAILABLE = { error: "Saved cards are temporarily unavailable" };
+
+// GET /api/credit-cards — list user's saved cards (masked only, never PAN or CVC)
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -15,11 +23,16 @@ export async function GET() {
   });
 
   const masked = cards.map((c) => {
-    let last4 = "****";
-    try {
-      const plain = decryptCard(c.cardNumber);
-      last4 = plain.replace(/\s/g, "").slice(-4);
-    } catch {}
+    // Prefer the stored masked last4 so listing does not need the encryption key.
+    // Rows saved before cardLast4 existed are decrypted once; if that fails they show as "****".
+    let last4 = c.cardLast4 ?? "****";
+    if (!c.cardLast4) {
+      try {
+        last4 = cardLast4(decryptCard(c.cardNumber));
+      } catch (err) {
+        if (err instanceof CardCryptoError) console.warn("[credit-cards] unreadable card row", err.code);
+      }
+    }
     return {
       id: c.id,
       last4,
@@ -35,36 +48,44 @@ export async function GET() {
   return NextResponse.json({ cards: masked });
 }
 
-// POST /api/credit-cards — save a new card
+// POST /api/credit-cards — save a new card.
+// The CVC is never accepted or stored. Any `cvc` field in the body is ignored and never read.
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json() as {
-    cardNumber: string;
-    expiryDate: string;
-    cvc: string;
+  const body = (await req.json()) as {
+    cardNumber?: string;
+    expiryDate?: string;
     cardholderName?: string;
     nickname?: string;
     setAsDefault?: boolean;
   };
 
-  const { cardNumber, expiryDate, cvc, cardholderName, nickname, setAsDefault } = body;
+  const { cardNumber, expiryDate, cardholderName, nickname, setAsDefault } = body;
 
-  if (!cardNumber || !expiryDate || !cvc) {
-    return NextResponse.json({ error: "cardNumber, expiryDate, and cvc are required" }, { status: 400 });
+  if (!cardNumber || !expiryDate) {
+    return NextResponse.json({ error: "cardNumber and expiryDate are required" }, { status: 400 });
   }
 
   const clean = cardNumber.replace(/\s/g, "");
-  if (clean.length < 13 || clean.length > 19) {
+  if (!/^\d{13,19}$/.test(clean)) {
     return NextResponse.json({ error: "Invalid card number" }, { status: 400 });
   }
 
   const cardType = detectCardType(clean);
-  const encryptedNumber = encryptCard(clean);
-  const hashedCvc = await hashCvc(cvc);
+  const last4 = cardLast4(clean);
 
-  // Check for duplicate (same last 8 digits + expiry is a good proxy)
+  let encryptedNumber: string;
+  try {
+    encryptedNumber = encryptCard(clean);
+  } catch (err) {
+    // Fail closed: without a configured key we do not store the card. The error code is logged, never the card.
+    console.error("[credit-cards] card encryption unavailable", err instanceof CardCryptoError ? err.code : "UNKNOWN");
+    return NextResponse.json(CARD_STORAGE_UNAVAILABLE, { status: 503 });
+  }
+
+  // Duplicate check: same last 8 digits + expiry for this user.
   const last8 = clean.slice(-8);
   const existing = await prisma.creditCard.findFirst({
     where: { userId: session.user.id, expiryDate },
@@ -75,7 +96,9 @@ export async function POST(req: NextRequest) {
       if (existingPlain.slice(-8) === last8) {
         return NextResponse.json({ card: { id: existing.id }, alreadySaved: true });
       }
-    } catch {}
+    } catch {
+      // Unreadable legacy row: cannot compare, so treat as not a duplicate.
+    }
   }
 
   // If setAsDefault, unset all others first
@@ -94,20 +117,19 @@ export async function POST(req: NextRequest) {
     data: {
       userId: session.user.id,
       cardNumber: encryptedNumber,
+      cardLast4: last4,
       cardType,
       expiryDate,
-      cvc: hashedCvc,
       cardholderName: cardholderName?.trim() || null,
       nickname: nickname?.trim() || null,
       isDefault,
     },
   });
 
-  const plain = decryptCard(card.cardNumber);
   return NextResponse.json({
     card: {
       id: card.id,
-      last4: plain.slice(-4),
+      last4,
       cardType: card.cardType,
       expiryDate: card.expiryDate,
       cardholderName: card.cardholderName,
