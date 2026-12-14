@@ -5,6 +5,7 @@ import { authOptions } from '../../auth/[...nextauth]/options';
 import { Prisma } from '@prisma/client';
 import { userHasDashboardPermission } from '@/lib/dashboard/permissions';
 import { guestDonationView } from '@/lib/donations/guest-view';
+import { donationDeleteDecision, DONATION_SETTLED_MESSAGE } from '@/lib/dashboard/donation-delete-guard';
 import { convertAmountInCurrencyToUsd, normalizeDonationCurrencyCode } from '@/lib/exchange/convert-amount-in-currency-to-usd';
 import {
   writeAuditLog,
@@ -164,8 +165,13 @@ async function recomputeCategoryCurrentAmount(
   await sharedRecomputeCategory(tx, categoryId);
 }
 
+/** Thrown inside the DELETE transaction when the donation was settled after the pre-check. */
+class DonationSettledError extends Error {}
+
 // DELETE /api/donations/[id]
 // Permitted for ADMIN, or STAFF with the explicit `donationsEdit` action permission.
+// Settled donations (paidAt set) are refused with 409 DONATION_SETTLED: deleting them would
+// revert campaign/category totals. They must be edited instead.
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -195,11 +201,24 @@ export async function DELETE(
       );
     }
 
+    const preDecision = donationDeleteDecision(donation);
+    if (!preDecision.allowed) {
+      return NextResponse.json(
+        { error: preDecision.message, code: preDecision.code },
+        { status: preDecision.httpStatus }
+      );
+    }
+
     const shouldRevert = donationContributedToTotals(donation);
     const touchedCampaignIds = [...new Set(donation.items.map((item) => item.campaignId))];
     const touchedCategoryIds = [...new Set(donation.categoryItems.map((item) => item.categoryId))];
 
     await prisma.$transaction(async (tx) => {
+      // Re-check inside the transaction: the donation may have been settled since the read above.
+      const current = await tx.donation.findUnique({ where: { id }, select: { paidAt: true } });
+      if (current && !donationDeleteDecision(current).allowed) {
+        throw new DonationSettledError();
+      }
       await tx.donationItem.deleteMany({ where: { donationId: id } });
       await tx.donationCategoryItem.deleteMany({ where: { donationId: id } });
       await tx.comment.updateMany({ where: { donationId: id }, data: { donationId: null } });
@@ -237,6 +256,12 @@ export async function DELETE(
       { status: 200 }
     );
   } catch (error) {
+    if (error instanceof DonationSettledError) {
+      return NextResponse.json(
+        { error: DONATION_SETTLED_MESSAGE, code: 'DONATION_SETTLED' },
+        { status: 409 }
+      );
+    }
     console.error('Error deleting donation:', error);
     return NextResponse.json(
       { error: 'Failed to delete donation' },

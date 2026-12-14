@@ -396,9 +396,12 @@ export default function DashboardPage() {
     if (!projects.length && list(selectedCategory).length) { projects = campaigns.filter((c) => list(selectedCategory).some((cid) => dashboardCampaignBelongsToCategory(c, cid))).map((c) => c.id); if (projects.length) kept.push(dt("الفئة (بمشاريعها)")); }
     else if (projects.length) kept.push(dt("المشروع"));
     if (projects.length) filters.projectIds = projects;
-    const days: Partial<Record<ChartPeriod, number>> = { day: 1, yesterday: 2, week: 7, month: 31, year: 366 };
+    const days: Partial<Record<ChartPeriod, number>> = { day: 1, yesterday: 1, week: 7, month: 31, year: 366 };
     const span = chartPeriod === "custom" && dateFrom ? Math.max(1, Math.ceil((Date.now() - new Date(dateFrom).getTime()) / 864e5)) : days[chartPeriod];
     if (span) { filters.donatedWithinDays = span; kept.push(dt("تبرّع خلال آخر {0} يوماً", [span])); }
+    // The audience only accepts a relative lower bound (donatedWithinDays), so an upper bound
+    // (dateTo) cannot be passed. Name it as dropped so the campaign is not assumed to match it.
+    if (chartPeriod === "custom" && dateTo) dropped.push(dt("تاريخ النهاية ({0})", [dateTo]));
     if (donationProviderFilter !== "all") dropped.push(dt("بوابة الدفع"));
     if (donationsStatusFilter !== "all") dropped.push(dt("حالة التبرع"));
     const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ filters, kept, dropped }))));

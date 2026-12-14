@@ -19,6 +19,7 @@
  */
 
 import ExcelJS from "exceljs";
+import { csvCell } from "@/lib/dashboard/csv-cell";
 import { exportCountryName, exportLanguageName, exportPaymentMethod, exportPaymentStatus } from "@/lib/dashboard/export-labels";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -797,12 +798,7 @@ async function buildXlsx(input: DonationExportInput): Promise<Buffer> {
 // ─── CSV builder ──────────────────────────────────────────────────────────────
 
 function csvEscape(v: string | number | Date | null | undefined): string {
-  if (v == null) return "";
-  let s: string;
-  if (v instanceof Date) s = v.toISOString();
-  else s = String(v);
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
+  return csvCell(v);
 }
 
 function buildCsv(input: DonationExportInput): Buffer {
