@@ -7,6 +7,7 @@ import {
   auditActorFromSiteSession,
   auditStreamForRole,
 } from "@/lib/audit-log";
+import { INVALID_AMOUNT_CODE, parsePayableAmount } from "@/lib/cart/parse";
 
 /**
  * POST /api/donations/[id]/retry
@@ -66,6 +67,16 @@ export async function POST(
       );
     }
 
+    // Old rows may predate the amount checks; never clone a line the donor cannot pay.
+    const lineAmounts = [...source.items.map((it) => it.amount), ...source.categoryItems.map((it) => it.amount)];
+    if (lineAmounts.some((a) => parsePayableAmount(a) === null)) {
+      return NextResponse.json(
+        { error: "This donation's amounts cannot be paid. Please start a new donation.", code: INVALID_AMOUNT_CODE },
+        { status: 400 }
+      );
+    }
+
+    // Created unsettled: no paidAt. Only the gateway callback sets paidAt, so a retry is never counted as paid.
     const clone = await prisma.donation.create({
       data: {
         amount: source.amount,
@@ -75,7 +86,7 @@ export async function POST(
         coverFees: source.coverFees,
         fees: source.fees,
         totalAmount: source.totalAmount,
-        status: "PAID", // optimistic placeholder — webhook flips paidAt
+        status: "PAID", // optimistic placeholder — the gateway callback settles it
         locale: source.locale ?? undefined,
         attribution: source.attribution
           ? (source.attribution as object as object)

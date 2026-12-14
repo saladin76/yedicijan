@@ -21,6 +21,7 @@ import { inferLocaleFromRequest } from "@/lib/preferred-lang";
 import { resolveGuestDonor } from "@/lib/users/resolve-guest-donor";
 import { istanbulDateKeysToUtcRange } from "@/lib/admin/istanbul-calendar";
 import { donorAccountStatus } from "@/lib/dashboard/donor-account";
+import { checkRequestAmounts, checkSharePurchase } from "@/lib/cart/parse";
 
 // GET /api/donations - Get all donations (admin) or user's donations
 export async function GET(request: NextRequest) {
@@ -214,6 +215,12 @@ export async function POST(request: NextRequest) {
     if (type !== "ONE_TIME") {
       return NextResponse.json({ error: "Only one-time donations are supported." }, { status: 400 });
     }
+    // Reject amounts the donor cannot pay (NaN, Infinity, zero, negative, >2 decimals) before any
+    // donor row is created or any payment starts.
+    const amountProblem = checkRequestAmounts({ items, categoryItems, teamSupport });
+    if (amountProblem) {
+      return NextResponse.json({ error: amountProblem.error, code: amountProblem.code }, { status: 400 });
+    }
 
     // Donation guard (observe-only in this release). Loaded lazily and fail-open, so a guard
     // problem can never stop a donation or affect payment processing.
@@ -342,6 +349,26 @@ export async function POST(request: NextRequest) {
           { error: "One or more campaigns are not active" },
           { status: 400 }
         );
+      }
+
+      // A share line must cost exactly shareCount x the campaign's share price (server-computed).
+      for (const line of campaignItemsResolved) {
+        if (line.shareCount == null) continue;
+        const c = campaigns.find((row) => row.id === line.campaignId);
+        const problem = c
+          ? checkSharePurchase({
+              amount: line.amount,
+              amountUSD: line.amountUSD,
+              shareCount: line.shareCount,
+              currency: currencyNorm,
+              fundraisingMode: c.fundraisingMode,
+              sharePriceUSD: c.sharePriceUSD,
+              suggestedShareCounts: c.suggestedShareCounts,
+            })
+          : null;
+        if (problem) {
+          return NextResponse.json({ error: problem.error, code: problem.code }, { status: 400 });
+        }
       }
     }
 
