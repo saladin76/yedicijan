@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { requireAnyDashboardPermission } from "@/lib/dashboard/any-permission";
 import { auditActorFromDashboardSession, writeAuditLog } from "@/lib/audit-log";
 import { sendMetaCapiEvent } from "@/lib/tracking/meta-capi";
 import { getRawTrackingSettings, trackingBoolean, trackingString } from "@/lib/tracking/tracking-settings";
@@ -52,7 +52,8 @@ async function audit(platform: Platform, status: string, eventName: string, even
 
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
-  const denied = requireAdminOrDashboardPermission(session, "platformConnectionsTest") && requireAdminOrDashboardPermission(session, "pixels"); // "pixels": Yedicihan's own pixels page
+  // Either permission opens it: "platformConnectionsTest" (shared) or "pixels" (Yedicihan's own pixels page).
+  const denied = requireAnyDashboardPermission(session, ["platformConnectionsTest", "pixels"]);
   if (denied) return denied;
 
   const body = await request.json().catch(() => ({}));

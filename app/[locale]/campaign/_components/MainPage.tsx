@@ -65,6 +65,8 @@ interface Comment {
   id: string;
   text: string;
   createdAt: string;
+  /** Set by the server: true when the viewer wrote this comment. */
+  isOwn?: boolean;
   user: {
     name: string;
     image: string;
@@ -706,7 +708,7 @@ const MainPage = ({ id, locale }: {id:string; locale?: string}) => {
                               {comment.user.name}
                             </span>
                           </div>
-                          {session?.user?.email === comment.user.email && (
+                          {comment.isOwn && (
                             <div className="relative">
                               <button
                                 className="p-2 text-gray-600 hover:text-gray-800"

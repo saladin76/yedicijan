@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { requireAnyDashboardPermission } from "@/lib/dashboard/any-permission";
 import { syncDonationConversion } from "@/lib/tracking/donation-conversion-server";
 
 function readString(value: unknown): string | null {
@@ -11,7 +11,7 @@ function readString(value: unknown): string | null {
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
   // "platformConnectionsTest" as in Minber al-Aqsa, or "ads" for Yedicihan's own conversion-events page.
-  const denied = requireAdminOrDashboardPermission(session, "platformConnectionsTest") && requireAdminOrDashboardPermission(session, "ads");
+  const denied = requireAnyDashboardPermission(session, ["platformConnectionsTest", "ads"]);
   if (denied) return denied;
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;

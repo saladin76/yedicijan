@@ -9,6 +9,10 @@ import {
   auditStreamForRole,
 } from '@/lib/audit-log';
 import {
+  MEDIA_EDITOR_PERMISSION_KEYS,
+  requireAnyDashboardPermission,
+} from '@/lib/dashboard/any-permission';
+import {
   MAX_IMAGE_BYTES,
   formatBytes,
   validateImageFile,
@@ -108,6 +112,9 @@ export async function DELETE(request: Request) {
     if (!session) {
       return NextResponse.json({ error: 'يجب تسجيل الدخول' }, { status: 401 });
     }
+    // Removing stored media is an editor action, not something any signed-in user may do.
+    const denied = requireAnyDashboardPermission(session, MEDIA_EDITOR_PERMISSION_KEYS);
+    if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
     const publicId = searchParams.get('publicId');

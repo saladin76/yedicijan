@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { requireAnyDashboardPermission } from "@/lib/dashboard/any-permission";
 import {
   reconcile,
   LIKELY_REASON_LABEL_AR,
@@ -22,9 +22,7 @@ const VALID_GROUPBY: ReconcileGroupBy[] = [
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions);
   // Reconcile is part of the ads dashboard story too — gate on either perm.
-  const denied =
-    requireAdminOrDashboardPermission(session, "platformConnections") &&
-    requireAdminOrDashboardPermission(session, "ads");
+  const denied = requireAnyDashboardPermission(session, ["platformConnections", "ads"]);
   if (denied) return denied;
 
   const sp = request.nextUrl.searchParams;

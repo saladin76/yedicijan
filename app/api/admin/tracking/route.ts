@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { prisma } from "@/lib/prisma";
 import { rawCommand } from "@/lib/prisma-raw-command";
-import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { requireAnyDashboardPermission } from "@/lib/dashboard/any-permission";
 import { getRawTrackingSettings, TRACKING_SETTINGS_COLLECTION } from "@/lib/tracking/tracking-settings";
 import { writeAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
 import { encryptIntegrationSecret, integrationEncryptionKeyIsConfigured } from "@/lib/integration-settings/crypto";
@@ -212,7 +212,8 @@ async function persistRawSettings(update: { $set: Record<string, unknown>; $unse
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
-    const denied = requireAdminOrDashboardPermission(session, "platformConnections") && requireAdminOrDashboardPermission(session, "pixels"); // "pixels": Yedicihan's own pixels page
+    // Either permission opens it: "platformConnections" (shared) or "pixels" (Yedicihan's own pixels page).
+    const denied = requireAnyDashboardPermission(session, ["platformConnections", "pixels"]);
     if (denied) return denied;
 
     const settings = await getRawTrackingSettings();
@@ -226,7 +227,8 @@ export async function GET() {
 export async function PUT(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    const denied = requireAdminOrDashboardPermission(session, "platformConnectionsManage") && requireAdminOrDashboardPermission(session, "pixels"); // "pixels": Yedicihan's own pixels page
+    // Either permission opens it: "platformConnectionsManage" (shared) or "pixels" (Yedicihan's own pixels page).
+    const denied = requireAnyDashboardPermission(session, ["platformConnectionsManage", "pixels"]);
     if (denied) return denied;
 
     const bodyRaw = await request.json().catch(() => null);
