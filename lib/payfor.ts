@@ -224,3 +224,44 @@ export function decidePayForOkCallback(input: {
   if (Number(purchAmount) !== Number(snapshotPurchAmount)) return { action: "fail", message: "Amount mismatch" };
   return { action: "settle" };
 }
+
+/** Minimal donation shape the state helpers need. `status` is a string so the helpers stay pure. */
+export type DonationSettlementRow = { status: string; paidAt: Date | string | null | undefined };
+
+/**
+ * The status every new donation row is created with (donations POST, cart payment, retry clone).
+ * Only the bank's approved OK callback may move it to PAID.
+ */
+export const INITIAL_DONATION_STATUS = "PENDING" as const;
+
+/**
+ * True when the bank has not approved the donation. Covers PENDING and the legacy shape
+ * (status PAID with paidAt null) that rows created before PENDING existed still carry.
+ * A FAILED row is not unsettled: it has been decided.
+ */
+export function isUnsettledDonation(row: DonationSettlementRow): boolean {
+  if (row.paidAt) return false;
+  return row.status !== "FAILED";
+}
+
+/**
+ * Why `initiate` must refuse to send a donation to the bank, or null when it may proceed.
+ * A settled donation is never charged again; a failed one needs a retry clone, not a re-post.
+ */
+export function initiateBlockReason(row: DonationSettlementRow): "ALREADY_PAID" | "FAILED" | null {
+  if (row.paidAt) return "ALREADY_PAID";
+  if (row.status === "FAILED") return "FAILED";
+  return null;
+}
+
+/**
+ * A retry clones a donation into a fresh row. Only a FAILED source may be cloned: a PENDING source
+ * (or the legacy PAID + paidAt null shape) may still be approved by the bank, so cloning it could
+ * charge the donor twice.
+ */
+export function canRetryDonation(source: DonationSettlementRow): { ok: true } | { ok: false; reason: "SETTLED" | "UNSETTLED" } {
+  if (source.paidAt) return { ok: false, reason: "SETTLED" };
+  if (source.status === "FAILED") return { ok: true };
+  return { ok: false, reason: "UNSETTLED" };
+}
+

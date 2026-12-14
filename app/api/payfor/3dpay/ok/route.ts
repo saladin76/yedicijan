@@ -122,6 +122,9 @@ export async function POST(req: NextRequest) {
 
       // decision.action === "settle": the bank signed the approval (ResponseHash), 3DStatus is 1, TxnResult is
       // Success, and PurchAmount equals the snapshot recorded at initiate.
+      // A FAILED row has been decided and is never settled, even by a later signed approval.
+      // A PENDING row, or a legacy row (PAID with paidAt null), is unsettled and may be settled here.
+      if (donation.status === "FAILED") return { ok: false as const, reason: "already_failed" as const };
       // The conditional update is the only place a donation becomes PAID. A concurrent or replayed callback
       // matches no row, so the campaign and category totals are incremented at most once.
       const settled = await tx.donation.updateMany({

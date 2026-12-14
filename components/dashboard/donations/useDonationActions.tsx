@@ -59,6 +59,8 @@ export function useDonationActions({ enabled, onChange }: Options): {
     setCreating(true);
   }, [enabled]);
 
+  const closeEdit = useCallback(() => setEditingId(null), []);
+
   const portals = (
     <>
       {menu && (
@@ -73,7 +75,7 @@ export function useDonationActions({ enabled, onChange }: Options): {
       {editingId && (
         <EditDonationDialog
           donationId={editingId}
-          onClose={() => setEditingId(null)}
+          onClose={closeEdit}
           onSaved={onChange}
         />
       )}

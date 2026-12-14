@@ -829,6 +829,9 @@ enum SubscriptionStatus {
 enum DonationStatus {
   PAID
   FAILED
+  /// Created, sent to the gateway (or about to be); not yet approved by the bank callback.
+  /// Only the settlement callback moves it to PAID, and it is never counted as revenue.
+  PENDING
 }
 
 enum PaymentMethod {

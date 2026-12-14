@@ -42,11 +42,16 @@ export async function reconcileUnconfirmedDonations(options: ReconcileOptions = 
   // Prisma+MongoDB: `field: null` matches only EXPLICIT nulls, never unset fields. These rows are
   // written without paidAt/subscriptionId at all, so each needs an isSet:false arm — filtering on
   // `null` alone silently hides most of the population. Historical subscription rows are left
-  // untouched.
+  // untouched. Unsettled = status PENDING, or the legacy shape status PAID with paidAt null.
   const rows = await prisma.donation.findMany({
     where: {
-      status: "PAID",
       AND: [
+        {
+          OR: [
+            { status: "PENDING" },
+            { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] },
+          ],
+        },
         { OR: [{ paidAt: null }, { paidAt: { isSet: false } }] },
         { OR: [{ subscriptionId: null }, { subscriptionId: { isSet: false } }] },
       ],

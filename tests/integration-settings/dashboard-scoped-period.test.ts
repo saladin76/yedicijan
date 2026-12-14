@@ -20,8 +20,11 @@ test("period status uses paidAt for confirmed revenue and createdAt for failed/p
     OR: [{ paidAt: null }, { paidAt: { isSet: false } }],
   });
   assert.deepEqual(donationChartStatusWhere("PENDING", start, end), {
-    status: "PAID", createdAt: { gte: start, lte: end },
-    OR: [{ paidAt: null }, { paidAt: { isSet: false } }],
+    createdAt: { gte: start, lte: end },
+    OR: [
+      { status: "PENDING" },
+      { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] },
+    ],
   });
   const resolved = donationChartStatusWhere("RESOLVED", start, end);
   assert.equal("OR" in resolved && resolved.OR?.length, 2);

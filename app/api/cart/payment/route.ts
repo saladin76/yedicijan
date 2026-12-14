@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { INITIAL_DONATION_STATUS } from "@/lib/payfor";
 import { isValidLocale } from "@/lib/locales";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/options";
@@ -333,7 +334,7 @@ export async function POST(request: NextRequest) {
           currency,
           fees: coverFees ? fees : 0,
           totalAmount: finalTotalAmount,
-          status: "PAID",
+          status: INITIAL_DONATION_STATUS, // PENDING until the bank OK callback settles it to PAID
           locale: validLocale ?? undefined,
           donorCountryCode: donorCountrySnapshot,
           donorId: donorId,

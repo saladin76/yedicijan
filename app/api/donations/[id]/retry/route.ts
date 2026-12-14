@@ -8,6 +8,7 @@ import {
   auditStreamForRole,
 } from "@/lib/audit-log";
 import { INVALID_AMOUNT_CODE, parsePayableAmount } from "@/lib/cart/parse";
+import { INITIAL_DONATION_STATUS, canRetryDonation } from "@/lib/payfor";
 
 /**
  * POST /api/donations/[id]/retry
@@ -24,8 +25,10 @@ import { INVALID_AMOUNT_CODE, parsePayableAmount } from "@/lib/cart/parse";
  *   - copies every campaign item + category item line (same amounts in the
  *     same currency)
  *   - preserves teamSupport / coverFees / fees / totalAmount
- *   - lives in the optimistic "PAID + paidAt: null" sentinel state — exactly
- *     the same as a brand-new POST /api/donations creates
+ *   - starts as PENDING with no paidAt, exactly like a brand-new POST /api/donations
+ *
+ * Only a FAILED source can be retried. A PENDING source may still be approved by the
+ * bank, so cloning it could charge the donor twice (see canRetryDonation).
  *
  * Returns the new donation id; the caller picks the next-step URL based on
  * the original payment method.
@@ -59,11 +62,18 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Refuse to retry an already-paid donation — that would charge twice.
-    if (source.paidAt) {
+    // Refuse to retry a settled or still-unsettled donation — either would charge twice.
+    const retry = canRetryDonation(source);
+    if (!retry.ok) {
+      if (retry.reason === "SETTLED") {
+        return NextResponse.json(
+          { error: "This donation has already been settled.", alreadyPaid: true },
+          { status: 400 }
+        );
+      }
       return NextResponse.json(
-        { error: "This donation has already been settled.", alreadyPaid: true },
-        { status: 400 }
+        { error: "This donation is still awaiting the bank's answer and cannot be retried yet.", code: "DONATION_PENDING" },
+        { status: 409 }
       );
     }
 
@@ -76,7 +86,7 @@ export async function POST(
       );
     }
 
-    // Created unsettled: no paidAt. Only the gateway callback sets paidAt, so a retry is never counted as paid.
+    // Created PENDING with no paidAt. Only the gateway callback sets PAID, so a retry is never counted as paid.
     const clone = await prisma.donation.create({
       data: {
         amount: source.amount,
@@ -86,7 +96,7 @@ export async function POST(
         coverFees: source.coverFees,
         fees: source.fees,
         totalAmount: source.totalAmount,
-        status: "PAID", // optimistic placeholder — the gateway callback settles it
+        status: INITIAL_DONATION_STATUS,
         locale: source.locale ?? undefined,
         attribution: source.attribution
           ? (source.attribution as object as object)

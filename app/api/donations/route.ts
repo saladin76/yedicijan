@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { INITIAL_DONATION_STATUS } from "@/lib/payfor";
 import { isValidLocale } from "@/lib/locales";
 import { donationCampaignWhere, donationCategoryWhere, donationCountryWhere, donationLocaleWhere } from "@/lib/dashboard/donation-multi-filter";
 import { getServerSession } from "next-auth";
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
       ...(referralId && isAdmin && { referralId }),
       ...(!isAdmin && { donorId: session.user.id }),
       ...(Object.keys(dateFilter).length > 0 && { createdAt: dateFilter }),
-      ...(statusFilter && ["PAID", "FAILED"].includes(statusFilter) && { status: statusFilter }),
+      ...(statusFilter && ["PAID", "FAILED", "PENDING"].includes(statusFilter) && { status: statusFilter }),
     };
     const categoryScope = isAdmin ? donationCategoryWhere(categoryId) : null;
     if (categoryScope) {
@@ -415,7 +416,7 @@ export async function POST(request: NextRequest) {
           currency,
           fees: coverFees ? fees : 0,
           totalAmount: finalTotalAmount,
-          status: "PAID",
+          status: INITIAL_DONATION_STATUS, // PENDING until the bank OK callback settles it to PAID
           locale: validLocale ?? undefined,
           attribution: attribution ?? undefined,
           donorCountryCode: donorCountrySnapshot,

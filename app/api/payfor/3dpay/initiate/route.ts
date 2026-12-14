@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     // A settled donation is never sent to the bank again (double click, back button, replayed request).
-    // Settled means `paidAt` is set: `status` is "PAID" from the moment a donation is created.
+    // Settled means `paidAt` is set. A new donation is "PENDING" (no paidAt) until the bank's OK callback settles it.
     if (donation.paidAt) {
       return NextResponse.json({ error: "This donation is already paid", code: "ALREADY_PAID" }, { status: 409 });
     }
