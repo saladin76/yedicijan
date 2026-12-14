@@ -55,3 +55,27 @@ export async function emergencyResponse(request: NextRequest): Promise<NextRespo
     ? NextResponse.json({ error: "SITE_MAINTENANCE" }, { status: 503, headers })
     : new NextResponse(EMERGENCY_PAGE, { status: 503, headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
 }
+
+/**
+ * Pure decision for the page closure: a public page (not /api) is closed only in SITE mode, and never
+ * when it is on the exempt list (dashboard, sign-in, admin, cron, webhooks, bank callbacks, success pages).
+ */
+export function pageClosureApplies(path: string, mode: EmergencyMode): boolean {
+  if (mode !== "SITE") return false;
+  if (path.startsWith("/api/")) return false;
+  return !isEmergencyAllowedPath(path);
+}
+
+/**
+ * For the site middleware: the maintenance page for public pages while the site is closed, or null.
+ * Admins are never blocked: /dashboard and /auth (and /api/admin) are on the exempt list.
+ * API routes are left to their own checks (payment starts keep answering through emergencyResponse).
+ */
+export async function emergencyPageResponse(request: NextRequest): Promise<NextResponse | null> {
+  const path = request.nextUrl.pathname;
+  if (!pageClosureApplies(path, (await readEmergency()).mode)) return null;
+  return new NextResponse(EMERGENCY_PAGE, {
+    status: 503,
+    headers: { "Cache-Control": "no-store", "Retry-After": "600", "Content-Type": "text/html; charset=utf-8" },
+  });
+}
