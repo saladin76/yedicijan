@@ -51,6 +51,7 @@ function retryHarness(donor: Donor | null, failure = false): Guard {
     "./campaign-audience-accounting": policy,
     "./campaign-contact-validation": validation,
     "./phone": { phoneMatchVariants: (phone: string) => [phone] },
+    "./delivery-log-service": { markDeliveryStatus: async () => ({ ok: true }) },
   });
 }
 const donor: Donor = { email: "donor@example.test", phone: "+905551112233", communicationProfile: approved };

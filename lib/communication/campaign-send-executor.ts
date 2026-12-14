@@ -28,7 +28,7 @@ import { mergeCampaignMetadata, mutateCampaignMetadata } from "./campaign-metada
 import { phoneMatchVariants } from "./phone";
 import { normalizeCampaignContact } from "./campaign-contact-validation";
 import { checkCampaignRecipientBeforeSend } from "./campaign-recipient-guard";
-import { retryDefinitelyNotSent } from "./retry-recipient-guard";
+import { recordUncertainAfterDispatch, retryDefinitelyNotSent } from "./retry-recipient-guard";
 import {
   reserveWhatsappMarketingSend,
   releaseWhatsappMarketingReservation,
@@ -488,7 +488,8 @@ async function executeCampaignRun(campaignId: string, opts: ExecutionOptions): P
         providerCalls++;
         result = await sendPreparedDelivery({ channel, sender, country: recipient.country, to, templateName: metaName, languageCode: metaLanguage, components: metaComponents, subject: rendered.subject, html: rendered.body, purpose, locale: recipient.locale, channelName: campaignName }, runtime);
       } catch {
-        await markDeliveryStatus(deliveryId, "FAILED", { errorMessage: "DELIVERY_OUTCOME_UNCERTAIN" });
+        // The call threw, so the provider may still have accepted it.
+        await recordUncertainAfterDispatch(deliveryId, channel, provider, null);
         outcome.failed++; bump(outcome.reasons, "DELIVERY_OUTCOME_UNCERTAIN"); return outcome;
       }
       if (!result.ok) {
@@ -500,7 +501,12 @@ async function executeCampaignRun(campaignId: string, opts: ExecutionOptions): P
         if (terminal) outcome.skipped++; else outcome.failed++;
         bump(outcome.reasons, result.reason); return outcome;
       }
-      await markDeliveryStatus(deliveryId, "SENT", { providerMessageId: result.providerMessageId, internalAccepted: result.internalAccepted });
+      // The provider has accepted the message. A failed archive write must not throw or allow a resend.
+      const archived = await persistStatus(deliveryId, "SENT", { providerMessageId: result.providerMessageId, internalAccepted: result.internalAccepted });
+      if (!archived.ok) {
+        await recordUncertainAfterDispatch(deliveryId, channel, provider, result.providerMessageId, "PROVIDER_ACCEPTED_ARCHIVE_WRITE_FAILED");
+        outcome.failed++; bump(outcome.reasons, "DELIVERY_OUTCOME_UNCERTAIN"); return outcome;
+      }
       outcome.sent++; bump(outcome.reasons, "SENT"); return outcome;
     });
     for (const outcome of outcomes) mergeBatchTally(tally, outcome);

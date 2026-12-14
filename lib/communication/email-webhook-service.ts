@@ -8,8 +8,12 @@ import { suppressEmailRecipient } from "./email-suppression";
 
 /**
  * Processes normalized Elastic Email delivery events: stores each as an idempotent
- * CommunicationProviderEvent and advances the matching CommunicationDelivery. Never throws 
- * webhooks must always answer 200 so the provider does not retry a poison payload forever.
+ * CommunicationProviderEvent and advances the matching CommunicationDelivery.
+ *
+ * A database write failure THROWS. The caller must answer non-2xx so the provider retries the batch.
+ * Each event's side effects (suppression, delivery status) are applied before its provider-event row is
+ * written, so a failed attempt leaves no "processed" marker and the retry re-applies it. Re-application is
+ * idempotent: a stored event is skipped as a duplicate, and status changes only move forward.
  */
 
 export type EmailWebhookSummary = {
@@ -23,6 +27,17 @@ export type EmailWebhookSummary = {
   suppressed: number;
 };
 
+async function alreadyRecorded(idempotencyKey: string): Promise<boolean> {
+  // `idempotencyKey` carries `@unique` in schema.prisma, but on MongoDB that constraint only
+  // exists once the index has actually been created on the database. It had not been, so P2002
+  // never fired and the 15-minute event-sync cron re-inserted every event it saw on every run,
+  // 864 stored rows for 76 distinct events. Checking first makes the guard hold regardless of
+  // index state. A failed read propagates: it must not be read as "not seen".
+  const seen = await prisma.communicationProviderEvent.findFirst({ where: { idempotencyKey }, select: { id: true } });
+  return seen !== null;
+}
+
+/** Returns false for a duplicate (unique-key race). Any other error propagates so the webhook answers non-2xx. */
 async function recordEvent(data: {
   deliveryId: string | null;
   eventType: string;
@@ -34,16 +49,6 @@ async function recordEvent(data: {
   payloadSanitized: Prisma.InputJsonValue;
 }): Promise<boolean> {
   try {
-    // `idempotencyKey` carries `@unique` in schema.prisma, but on MongoDB that constraint only
-    // exists once the index has actually been created on the database. It had not been, so P2002
-    // never fired and the 15-minute event-sync cron re-inserted every event it saw on every run 
-    // 864 stored rows for 76 distinct events. Checking first makes the guard hold regardless of
-    // index state; the P2002 catch below stays as the race backstop for when the index does exist.
-    const seen = await prisma.communicationProviderEvent
-      .findFirst({ where: { idempotencyKey: data.idempotencyKey }, select: { id: true } })
-      .catch(() => null);
-    if (seen) return false;
-
     await prisma.communicationProviderEvent.create({
       data: {
         deliveryId: data.deliveryId,
@@ -61,10 +66,10 @@ async function recordEvent(data: {
     });
     return true;
   } catch (error) {
-    // Unique idempotencyKey violation → already processed. Any other error → swallow (never throw).
+    // Unique idempotencyKey violation → already processed. Any other error is a real write failure.
     if (typeof error === "object" && error && (error as { code?: string }).code === "P2002") return false;
     console.error("recordEmailEvent failed", error);
-    return false;
+    throw error;
   }
 }
 
@@ -78,9 +83,40 @@ export async function processElasticEmailEvents(events: NormalizedEmailEvent[]):
   const touchedCampaigns = new Set<string>();
 
   for (const event of events) {
-    const delivery = await prisma.communicationDelivery
-      .findFirst({ where: { providerMessageId: event.providerMessageId }, select: { id: true, status: true, campaignId: true } })
-      .catch(() => null);
+    // A stored event is a fully applied one: its side effects ran before its row was written.
+    if (await alreadyRecorded(event.idempotencyKey)) {
+      summary.duplicates += 1;
+      continue;
+    }
+
+    // Lookup errors propagate. Treating them as "no delivery" would record the event as unmatched and
+    // the provider's retry would then be skipped as a duplicate, losing the status change.
+    const delivery = await prisma.communicationDelivery.findFirst({
+      where: { providerMessageId: event.providerMessageId },
+      select: { id: true, status: true, campaignId: true },
+    });
+
+    // Consent is a fact about the ADDRESS, so it is applied before the delivery
+    // lookup: an unsubscribe still has to stop future mail even when the
+    // message it arrived on belongs to no delivery row we can find (a send from
+    // before this system, or one whose providerMessageId was never stored).
+    // suppressEmailRecipient reports a failed write as applied=false rather than throwing. A non-empty
+    // address with a database available always yields applied=true, so false here means the write failed.
+    if (event.suppression !== "none" && event.recipient?.trim()) {
+      const result = await suppressEmailRecipient(event.recipient, event.suppression);
+      if (!result.applied) throw new Error("EMAIL_SUPPRESSION_NOT_APPLIED");
+      summary.suppressed += 1;
+    }
+
+    if (delivery && shouldApplyDeliveryStatus(delivery.status, event.status)) {
+      const res = await markDeliveryStatus(delivery.id, event.status, {
+        providerMessageId: event.providerMessageId,
+        errorMessage: event.errorMessage,
+      });
+      if (!res.ok) throw new Error("EMAIL_DELIVERY_UPDATE_FAILED");
+      summary.deliveryUpdates += 1;
+      if (delivery.campaignId) touchedCampaigns.add(delivery.campaignId);
+    }
 
     const inserted = await recordEvent({
       deliveryId: delivery?.id ?? null,
@@ -103,32 +139,12 @@ export async function processElasticEmailEvents(events: NormalizedEmailEvent[]):
       continue;
     }
     summary.processed += 1;
-
-    // Consent is a fact about the ADDRESS, so it is applied before the delivery
-    // lookup  an unsubscribe still has to stop future mail even when the
-    // message it arrived on belongs to no delivery row we can find (a send from
-    // before this system, or one whose providerMessageId was never stored).
-    if (event.suppression !== "none") {
-      const result = await suppressEmailRecipient(event.recipient, event.suppression);
-      if (result.applied) summary.suppressed += 1;
-    }
-
-    if (!delivery) {
-      summary.unmatched += 1;
-      continue;
-    }
-    if (!shouldApplyDeliveryStatus(delivery.status, event.status)) continue;
-
-    const res = await markDeliveryStatus(delivery.id, event.status, {
-      providerMessageId: event.providerMessageId,
-      errorMessage: event.errorMessage,
-    });
-    if (res.ok) {
-      summary.deliveryUpdates += 1;
-      if (delivery.campaignId) touchedCampaigns.add(delivery.campaignId);
-    }
+    if (!delivery) summary.unmatched += 1;
   }
 
-  summary.campaignUpdates = await recomputeCampaignCountersFor(touchedCampaigns).catch(() => 0);
+  // A counter failure propagates (non-2xx). Note the events are already stored by now, so a retry is
+  // skipped as duplicates and does not re-derive these counters; they stay stale until the next
+  // delivery change for the same campaign re-runs the recompute.
+  summary.campaignUpdates = await recomputeCampaignCountersFor(touchedCampaigns);
   return summary;
 }
