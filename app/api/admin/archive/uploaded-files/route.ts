@@ -5,6 +5,7 @@ import { foundationArchiveData } from "@/lib/archive/archive-service";
 import {
   ARCHIVE_BASE64_CHUNK_SIZE,
   ARCHIVE_MAX_FILE_BYTES,
+  archiveContentMatches,
   archiveExtension,
   archiveUploadMessage,
   archiveUploadMessageEn,
@@ -72,6 +73,10 @@ export async function POST(request: Request) {
   const extension = archiveExtension(file.name);
   if (!isAllowedArchiveFile(extension, file.type)) {
     return jsonNoStore({ ok: false, error: "الملفات المسموحة PDF أو Excel فقط" }, { status: 400 });
+  }
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (!archiveContentMatches(extension, head)) {
+    return jsonNoStore({ ok: false, error: "محتوى الملف لا يطابق صيغته (PDF أو Excel). تأكد من الملف وحاول مجددًا." }, { status: 400 });
   }
 
   const snapshot = await getArchiveRepositorySnapshot(foundationArchiveData());

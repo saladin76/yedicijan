@@ -1,5 +1,5 @@
 import { archiveBlobEnabled, storeArchiveBlobFile } from "@/lib/archive/archive-blob-storage";
-import { metadataObject, numberField, stringField } from "@/lib/archive/uploaded-files";
+import { archiveContentMatches, metadataObject, numberField, stringField } from "@/lib/archive/uploaded-files";
 import { prisma } from "@/lib/prisma";
 import { jsonNoStore, requireArchiveActionAccess } from "../../../_auth";
 
@@ -25,6 +25,13 @@ export async function POST(_request: Request, context: Params) {
 
   if (!expected || receivedIndexes.size < expected) {
     return jsonNoStore({ ok: false, error: "لم تكتمل كل أجزاء الملف" }, { status: 400 });
+  }
+  // The chunk route checks the leading bytes only when chunk 0 arrives. Re-check the stored first chunk here,
+  // so a client that skips that check cannot complete a file whose content does not match its extension.
+  const firstChunk = chunks.find((item) => numberField(item.index) === 0);
+  const head = new Uint8Array(Buffer.from(stringField(firstChunk?.base64), "base64").subarray(0, 16));
+  if (!archiveContentMatches(String(metadata.extension ?? ""), head)) {
+    return jsonNoStore({ ok: false, error: "محتوى الملف لا يطابق صيغته (PDF أو Excel). تأكد من الملف وحاول مجددًا." }, { status: 400 });
   }
 
   const storagePatch = await buildStoragePatch(id, metadata, chunks);

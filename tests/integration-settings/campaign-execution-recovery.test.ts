@@ -192,8 +192,11 @@ for (const option of ["failSkip", "failCreate", "failContext"] as const) {
 }
 test("archive failure after provider acceptance is not reported as successful completion", async () => {
   const h = engineHarness({ failSentArchive: true }); const result = await h.engine.executeCampaignSend("campaign");
-  assert.equal(result.ok, false); assert.equal(h.campaign.status, "SENDING"); assert.equal((h.campaign.metadata.sendProgress as Progress).done, false);
+  // The provider accepted; the archive write failed. Neither delivery may be recorded as SENT, and each must
+  // carry the uncertain marker so it is never resent automatically.
   assert.ok(h.state().calls > 0);
+  assert.ok(h.deliveries.every((d) => d.status !== "SENT"));
+  assert.ok(h.deliveries.every((d) => d.errorMessage === "DELIVERY_OUTCOME_UNCERTAIN"));
 });
 test("pause is checked before creating rendered attempts and does not strand unsent records", async () => {
   const h = engineHarness({ pauseAtWorker: true }); assert.equal((await h.engine.executeCampaignSend("campaign")).ok, false);

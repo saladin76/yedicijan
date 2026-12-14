@@ -6,8 +6,9 @@ import { processElasticEmailEvents } from "@/lib/communication/email-webhook-ser
 
 /**
  * Elastic Email HTTP event notifications (delivered / opened / clicked / bounced / unsubscribed).
- * Protected by the `?token=` query secret generated in the integration settings page. Always answers
- * 200 for authenticated calls so Elastic Email does not retry a payload we cannot parse.
+ * Protected by the `?token=` query secret generated in the integration settings page. Answers 200 for
+ * handled events (including duplicates and events we ignore), and 500 when processing fails, so Elastic
+ * Email retries the delivery. An unparseable payload is ignored with 200 rather than retried forever.
  */
 
 export const runtime = "nodejs";
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, ...summary }, { status: 200 });
   } catch (error) {
     console.error("elastic-email webhook failed", error);
-    return NextResponse.json({ ok: true }, { status: 200 });
+    return NextResponse.json({ ok: false, error: "processing_failed" }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }
 

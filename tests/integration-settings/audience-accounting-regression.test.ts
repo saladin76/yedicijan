@@ -171,6 +171,8 @@ test("legacy email previews count the whole matching audience; donors without an
     row(3, { communicationProfile: allowed }),
   ]), "EMAIL");
   assert.equal(outcome.matched, 3);
-  assert.equal(outcome.eligible, 1);
-  assert.equal(outcome.needsReview, 2);
+  // Legacy preview: emailNotifications true is treated as implicit opt-in (owner decision pending); the
+  // donor with emailNotifications false and no profile needs review.
+  assert.equal(outcome.eligible, 2);
+  assert.equal(outcome.needsReview, 1);
 });

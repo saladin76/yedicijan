@@ -80,12 +80,25 @@ async function siteAccessDenied(req: NextRequest, event: NextFetchEvent): Promis
     .catch(() => null);
 }
 
+/**
+ * Emergency SITE mode: public pages answer the maintenance page. The exempt list (dashboard, auth,
+ * admin, cron, webhooks, bank callbacks, success pages) is decided in `pageClosureApplies`.
+ * Fail-safe: any error leaves the page open, as before.
+ */
+async function siteClosureDenied(req: NextRequest): Promise<NextResponse | null> {
+  return import('@/lib/site-security/emergency')
+    .then((m) => m.emergencyPageResponse(req))
+    .catch(() => null);
+}
+
 // Runs before SSR so the page renders with `currency` already in cookies —
 // otherwise scripts/pixels would fire with the default (USD) before the
 // client-side `?currency=` sync catches up.
 export default function middleware(req: NextRequest, event: NextFetchEvent) {
-  return siteAccessDenied(req, event).then((denied) => {
+  return siteAccessDenied(req, event).then(async (denied) => {
     if (denied) return denied;
+    const closed = await siteClosureDenied(req);
+    if (closed) return closed;
     // Public APIs are matched only for the access check above; they pass through untouched.
     if (/^\/api(?:\/|$)/.test(req.nextUrl.pathname)) return NextResponse.next();
     return localizedResponse(req);
