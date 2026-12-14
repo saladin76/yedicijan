@@ -10,6 +10,41 @@ function normalizeEmail(email: string | null | undefined): string {
   return String(email ?? "").trim().toLowerCase();
 }
 
+/** Severity order. A later event may only raise a row's severity, never lower it. */
+const REASON_SEVERITY: Record<GlobalEmailSuppressionReason, number> = { UNSUBSCRIBE: 1, HARD_BOUNCE: 2, COMPLAINT: 3 };
+const SCOPE_RANK: Record<GlobalEmailSuppressionScope, number> = { MARKETING: 1, ALL: 2 };
+
+export function scopeForSuppressionReason(reason: GlobalEmailSuppressionReason): GlobalEmailSuppressionScope {
+  return reason === "UNSUBSCRIBE" ? "MARKETING" : "ALL";
+}
+
+/**
+ * Pure: decide whether an incoming suppression event changes an existing row.
+ * Unknown stored values are treated as the most severe (fail closed).
+ * Returns null when the existing row already stands (no write), otherwise the row to write.
+ * Example: existing COMPLAINT/ALL + incoming UNSUBSCRIBE => null (scope stays ALL).
+ */
+export function escalateEmailSuppression(
+  existing: { reason: string; scope: string } | null,
+  incomingReason: GlobalEmailSuppressionReason,
+): { reason: GlobalEmailSuppressionReason; scope: GlobalEmailSuppressionScope } | null {
+  const incomingScope = scopeForSuppressionReason(incomingReason);
+  if (!existing) return { reason: incomingReason, scope: incomingScope };
+  const existingReasonSeverity = REASON_SEVERITY[existing.reason as GlobalEmailSuppressionReason] ?? Number.POSITIVE_INFINITY;
+  const existingScopeRank = SCOPE_RANK[existing.scope as GlobalEmailSuppressionScope] ?? Number.POSITIVE_INFINITY;
+  const incomingReasonSeverity = REASON_SEVERITY[incomingReason];
+  const incomingScopeRank = SCOPE_RANK[incomingScope];
+  if (incomingReasonSeverity <= existingReasonSeverity && incomingScopeRank <= existingScopeRank) return null;
+  const keepExisting = existingReasonSeverity >= incomingReasonSeverity;
+  const reason = keepExisting && Number.isFinite(existingReasonSeverity)
+    ? (existing.reason as GlobalEmailSuppressionReason)
+    : incomingReason;
+  const scope = existingScopeRank >= incomingScopeRank && Number.isFinite(existingScopeRank)
+    ? (existing.scope as GlobalEmailSuppressionScope)
+    : incomingScope;
+  return { reason, scope };
+}
+
 export async function recordEmailSuppression(input: {
   email: string;
   reason: GlobalEmailSuppressionReason;
@@ -19,20 +54,31 @@ export async function recordEmailSuppression(input: {
   if (!process.env.DATABASE_URL) return false;
   const email = normalizeEmail(input.email);
   if (!email) return false;
-  const scope: GlobalEmailSuppressionScope = input.reason === "UNSUBSCRIBE" ? "MARKETING" : "ALL";
   try {
-    const existing = await prisma.emailSuppression.findFirst({ where: { email }, select: { id: true } });
-    if (existing) {
-      await prisma.emailSuppression.update({
-        where: { id: existing.id },
-        data: { reason: input.reason, scope, source: input.source ?? null, userId: input.userId ?? null },
+    // Compare-and-set loop: the update only lands if the row still holds the values we read,
+    // so a concurrent write cannot be undone by a stale read.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const existing = await prisma.emailSuppression.findFirst({
+        where: { email },
+        select: { id: true, reason: true, scope: true },
       });
-    } else {
-      await prisma.emailSuppression.create({
-        data: { email, reason: input.reason, scope, source: input.source ?? null, userId: input.userId ?? null },
+      if (!existing) {
+        const scope = scopeForSuppressionReason(input.reason);
+        await prisma.emailSuppression.create({
+          data: { email, reason: input.reason, scope, source: input.source ?? null, userId: input.userId ?? null },
+        });
+        return true;
+      }
+      const next = escalateEmailSuppression(existing, input.reason);
+      if (!next) return true; // existing suppression is already at least this severe
+      const result = await prisma.emailSuppression.updateMany({
+        where: { id: existing.id, reason: existing.reason, scope: existing.scope },
+        data: { reason: next.reason, scope: next.scope, source: input.source ?? null, userId: input.userId ?? null },
       });
+      if (result.count === 1) return true;
     }
-    return true;
+    console.error("recordEmailSuppression: row kept changing; suppression not recorded");
+    return false;
   } catch (error) {
     console.error("recordEmailSuppression failed", error);
     return false;
