@@ -1,7 +1,7 @@
 import axios from "axios";
 import Image from "next/image";
 import { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getServerBaseUrl } from "@/lib/server-base-url";
 import React from "react";
 import { prisma } from "@/lib/prisma";
@@ -174,8 +174,17 @@ export default async function BlogPost({ params: paramsPromise }: BlogPostProps)
   }
 
   // Fetch the post and similar posts (API already returns localized fields)
-  const res = await axios.get(`${baseUrl}/api/posts/${encodeURIComponent(params.postId)}`, { params: { locale } });
-  const { post, similarPosts } = res.data;
+  // axios rejects on non-2xx, so a missing post (API 404) must be caught here
+  // and turned into Next's not-found page instead of an unhandled error.
+  let res: { data: { post?: unknown; similarPosts?: unknown[] } };
+  try {
+    res = await axios.get(`${baseUrl}/api/posts/${encodeURIComponent(params.postId)}`, { params: { locale } });
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) notFound();
+    throw err;
+  }
+  const { post, similarPosts } = res.data as { post: any; similarPosts: any[] };
+  if (!post) notFound();
 
   // Helper to pick a localized value: prefer a top-level localized field, then translations array, then post.fieldAR/EN/FR
   const pickLocalized = (obj, field) => {
@@ -194,14 +203,6 @@ export default async function BlogPost({ params: paramsPromise }: BlogPostProps)
   const localizedDescription = pickLocalized(post, "description");
   const localizedContent = pickLocalized(post, "content");
   const categoryName = pickLocalized(post?.category, "name");
-
-  if (!post) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-lg text-gray-600">Post not found</p>
-      </div>
-    );
-  }
 
   return (
     <div className="w-full bg-offwhite">
