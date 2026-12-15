@@ -4,7 +4,7 @@ import {
   Landmark, LayoutDashboard, LayoutTemplate, Lightbulb, Link2, ListChecks, Mail,
   Megaphone, MessageCircle, MessageSquare, PenLine, Plug, Radar, Repeat, ScrollText, Send, ShieldAlert,
   Server, Settings, Target, Ticket, TrendingUp, UserCog, Users, Webhook,
-  ShoppingCart, Layers, HelpCircle, AlertTriangle,
+  ShoppingCart, Layers, HelpCircle, AlertTriangle, Video, ListVideo, FileText,
   type LucideIcon,
 } from "lucide-react";
 
@@ -27,6 +27,9 @@ export const NAV_ICONS = {
   layers: Layers,
   helpCircle: HelpCircle,
   alertTriangle: AlertTriangle,
+  video: Video,
+  listVideo: ListVideo,
+  fileText: FileText,
   heart: Heart,
   heartHandshake: HeartHandshake,
   heartPulse: HeartPulse,
