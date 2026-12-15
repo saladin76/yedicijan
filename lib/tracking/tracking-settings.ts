@@ -4,6 +4,11 @@ export const TRACKING_SETTINGS_COLLECTION = "TrackingSettings";
 
 export type RawTrackingSettings = Record<string, unknown>;
 
+export type PublicExtraPixel = {
+  platform: string;
+  pixelId: string;
+};
+
 export type PublicTrackingConfig = {
   facebookPixelId: string | null;
   gaMeasurementId: string | null;
@@ -11,6 +16,8 @@ export type PublicTrackingConfig = {
   googleAdsConversionLabel: string | null;
   tiktokPixelId: string | null;
   xPixelId: string | null;
+  /** Enabled additional pixels. Only the platform and public id are sent; internal names stay on the server. */
+  extraPixels: PublicExtraPixel[];
 };
 
 export type MetaCapiCredentials = {
@@ -49,8 +56,24 @@ export async function getRawTrackingSettings(): Promise<RawTrackingSettings | nu
   return (batch[0] as RawTrackingSettings | undefined) ?? null;
 }
 
+export async function getEnabledExtraPixels(): Promise<PublicExtraPixel[]> {
+  const rows = await prisma.trackingPixel.findMany({
+    where: { enabled: true },
+    select: { platform: true, pixelId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map((row) => ({ platform: row.platform, pixelId: row.pixelId }));
+}
+
 export async function getPublicTrackingConfig(): Promise<PublicTrackingConfig> {
-  const row = await getRawTrackingSettings();
+  const [row, extraPixels] = await Promise.all([
+    getRawTrackingSettings(),
+    getEnabledExtraPixels().catch((error) => {
+      // A failed read must not hide the primary pixels: the browser loads the legacy ids alone.
+      console.error("[tracking-settings] failed to read additional pixels", error);
+      return [] as PublicExtraPixel[];
+    }),
+  ]);
   return {
     facebookPixelId: trackingString(row, "facebookPixelId"),
     gaMeasurementId: trackingString(row, "gaMeasurementId"),
@@ -58,6 +81,7 @@ export async function getPublicTrackingConfig(): Promise<PublicTrackingConfig> {
     googleAdsConversionLabel: trackingString(row, "googleAdsConversionLabel"),
     tiktokPixelId: trackingString(row, "tiktokPixelId"),
     xPixelId: trackingString(row, "xPixelId"),
+    extraPixels,
   };
 }
 

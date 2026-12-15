@@ -15,6 +15,7 @@ export async function GET() {
       googleAdsConversionLabel: null,
       tiktokPixelId: null,
       xPixelId: null,
+      extraPixels: [],
     }, { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } });
   }
 }
