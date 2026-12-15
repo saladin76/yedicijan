@@ -1322,24 +1322,6 @@ model TrackingSettings {
   updatedAt               DateTime @updatedAt
 }
 
-/// Additional browser tracking pixels, many per platform, each with a name so the team can tell
-/// them apart. The legacy single pixel stays on TrackingSettings (it also drives server-side
-/// Conversions API). Only public ids are stored here; no tokens. Rules: lib/tracking/extra-pixel-rules.ts.
-model TrackingPixel {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  /// "META" | "TIKTOK" | "X" | "GA4" | "GOOGLE_ADS"
-  platform  String
-  /// Internal label shown in the dashboard, e.g. "حملة رمضان - فيسبوك". Never sent to the browser.
-  name      String
-  pixelId   String
-  enabled   Boolean  @default(true)
-  createdBy String?
-  updatedBy String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([platform, pixelId])
-}
 
 /// Single-record settings collection for site-wide defaults. Read by clients
 /// (currently for team-support quick-pick amounts in the donation flow);

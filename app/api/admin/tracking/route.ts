@@ -8,6 +8,7 @@ import { getRawTrackingSettings, TRACKING_SETTINGS_COLLECTION } from "@/lib/trac
 import { writeAuditLog, auditActorFromDashboardSession } from "@/lib/audit-log";
 import { encryptIntegrationSecret, integrationEncryptionKeyIsConfigured } from "@/lib/integration-settings/crypto";
 import { parseGa4ServiceAccountJson } from "@/lib/marketing/ga4-reporting";
+import { parseExtraPixelsInput, readStoredExtraPixels } from "@/lib/tracking/extra-pixels";
 
 
 const PLAIN_FIELDS = [
@@ -47,6 +48,7 @@ type AnyTrackingField = PlainField | SecretField;
 
 type TrackingRaw = Partial<Record<AnyTrackingField | "id" | "_id" | "updatedBy", unknown>> & {
   gaServiceAccountEncrypted?: unknown;
+  extraPixels?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 };
@@ -119,6 +121,7 @@ function serializeSettings(raw: TrackingRaw | null) {
   output.gaServiceAccountJsonPresent = typeof raw?.gaServiceAccountEncrypted === "string"
     && raw.gaServiceAccountEncrypted.trim().length > 0;
 
+  output.extraPixels = readStoredExtraPixels(raw?.extraPixels);
   output.createdAt = normalizeDate(raw?.createdAt);
   output.updatedAt = normalizeDate(raw?.updatedAt);
   output.updatedBy = typeof raw?.updatedBy === "string" ? raw.updatedBy : null;
@@ -269,6 +272,17 @@ export async function PUT(request: NextRequest) {
       update.changedFields.push("gaServiceAccountEncrypted");
       update.secretFieldsChanged.gaServiceAccountJson = true;
     }
+    if (Object.hasOwn(bodyRaw, "extraPixels")) {
+      const parsed = parseExtraPixelsInput(bodyRaw.extraPixels);
+      if (!parsed.ok) {
+        return NextResponse.json({ error: parsed.error, index: parsed.index ?? null }, { status: 400 });
+      }
+      const before = readStoredExtraPixels(existing?.extraPixels);
+      if (JSON.stringify(before) !== JSON.stringify(parsed.pixels)) {
+        update.$set.extraPixels = parsed.pixels;
+        update.changedFields.push("extraPixels");
+      }
+    }
     update.$set.updatedBy = actor.actorId;
 
     const saved = await persistRawSettings(update, existing);
@@ -283,6 +297,13 @@ export async function PUT(request: NextRequest) {
       metadata: {
         changedFields: update.changedFields,
         secretFieldsChanged: update.secretFieldsChanged,
+        // Names are internal labels, so they are logged here, not sent to the browser.
+        extraPixelsChange: update.changedFields.includes("extraPixels")
+          ? {
+              before: readStoredExtraPixels(existing?.extraPixels).map((p) => `${p.platform}:${p.pixelId} (${p.name})${p.enabled ? "" : " [off]"}`),
+              after: readStoredExtraPixels((saved as Record<string, unknown> | null)?.extraPixels).map((p) => `${p.platform}:${p.pixelId} (${p.name})${p.enabled ? "" : " [off]"}`),
+            }
+          : undefined,
         // Before/after for the non-secret fields (pixel ids, tag ids, event names), so a
         // wrong pixel can be traced and reverted. Secrets are never written to the log.
         plainChanges: Object.fromEntries(

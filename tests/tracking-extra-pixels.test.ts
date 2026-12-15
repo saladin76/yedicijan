@@ -1,86 +1,93 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  collectPixelIds,
-  validateExtraPixelBody,
-  EXTRA_PIXEL_NAME_MAX_LENGTH,
-} from "@/lib/tracking/extra-pixel-rules";
+  MAX_EXTRA_PIXELS,
+  parseExtraPixelsInput,
+  publicExtraPixels,
+  readStoredExtraPixels,
+  resolvePixelIds,
+} from "../lib/tracking/extra-pixels";
 
-test("create: a valid pixel is accepted for each platform, trimmed, enabled by default", () => {
-  const cases: Array<[string, string]> = [
-    ["META", "1234567890123456"],
-    ["TIKTOK", "C1ABCDEFGHIJKLMNOP"],
-    ["X", "o1abc2def"],
-    ["GA4", "G-ABC123XYZ"],
-    ["GOOGLE_ADS", "AW-123456789"],
-  ];
-  for (const [platform, pixelId] of cases) {
-    const result = validateExtraPixelBody({ platform, name: "  حملة  ", pixelId: ` ${pixelId} ` }, { mode: "create" });
-    assert.equal(result.ok, true, `${platform} should be accepted`);
-    if (result.ok) {
-      assert.equal(result.value.platform, platform);
-      assert.equal(result.value.name, "حملة");
-      assert.equal(result.value.pixelId, pixelId);
-      assert.equal(result.value.enabled, true);
-    }
+const meta = (pixelId: string, name = "حملة", extra: Record<string, unknown> = {}) => ({ platform: "meta", pixelId, name, ...extra });
+
+test("extra pixels: any number of named pixels per platform is accepted and ids are validated per platform", () => {
+  const many = Array.from({ length: 60 }, (_, i) => meta(String(1000000 + i), `حملة ${i}`));
+  const parsed = parseExtraPixelsInput([
+    ...many,
+    { platform: "tiktok", pixelId: "C1ABCDEFGHIJ23456789", name: "TikTok الخليج" },
+    { platform: "x", pixelId: "o1abc", name: "X تركيا" },
+    { platform: "ga4", pixelId: "G-ABC123XYZ", name: "GA4 الموقع" },
+  ]);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.equal(parsed.pixels.length, 63);
+
+  for (const bad of [
+    meta("12ab"),
+    meta("not-digits"),
+    { platform: "tiktok", pixelId: "short", name: "n" },
+    { platform: "x", pixelId: "has space", name: "n" },
+    { platform: "ga4", pixelId: "G-1", name: "n" },
+    { platform: "ga4", pixelId: "AW-123456", name: "n" },
+    { platform: "google_ads", pixelId: "AW-123456", name: "n" },
+  ]) {
+    const result = parseExtraPixelsInput([bad]);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.index, 0);
   }
 });
 
-test("create: wrong id format is rejected for the platform, so it never reaches a page script", () => {
-  const bad: Array<[string, string]> = [
-    ["META", "12ab34"],
-    ["META", "123456789012345678901234"],
-    ["GA4", "AW-123456"],
-    ["GOOGLE_ADS", "G-ABC123"],
-    ["GOOGLE_ADS", "AW-12"],
-    ["TIKTOK", "abc;alert(1)"],
-    ["X", "o1-abc"],
-  ];
-  for (const [platform, pixelId] of bad) {
-    assert.deepEqual(
-      validateExtraPixelBody({ platform, name: "x", pixelId }, { mode: "create" }),
-      { ok: false, error: "INVALID_PIXEL_ID" },
-      `${platform} ${pixelId}`,
-    );
+test("extra pixels: a name is required, duplicates are rejected, the list is bounded", () => {
+  assert.deepEqual(parseExtraPixelsInput([meta("1234567", "  ")]), { ok: false, error: "EXTRA_PIXEL_NAME_REQUIRED", index: 0 });
+  assert.deepEqual(parseExtraPixelsInput([meta("1234567"), meta("1234567", "ثاني")]), { ok: false, error: "DUPLICATE_EXTRA_PIXEL", index: 1 });
+  assert.deepEqual(parseExtraPixelsInput("nope"), { ok: false, error: "INVALID_EXTRA_PIXELS" });
+  assert.deepEqual(parseExtraPixelsInput(new Array(MAX_EXTRA_PIXELS + 1).fill(meta("1234567"))), { ok: false, error: "TOO_MANY_EXTRA_PIXELS" });
+  const trimmed = parseExtraPixelsInput([meta(" 1234567 ", "  اسم   طويل  ")]);
+  assert.equal(trimmed.ok, true);
+  if (trimmed.ok) {
+    assert.equal(trimmed.pixels[0].pixelId, "1234567");
+    assert.equal(trimmed.pixels[0].name, "اسم طويل");
+    assert.equal(trimmed.pixels[0].enabled, true);
   }
 });
 
-test("create: unknown platform and empty or overlong names are rejected", () => {
-  assert.deepEqual(validateExtraPixelBody({ platform: "SNAP", name: "x", pixelId: "123456" }, { mode: "create" }), { ok: false, error: "INVALID_PLATFORM" });
-  assert.deepEqual(validateExtraPixelBody({ platform: "META", name: "   ", pixelId: "1234567890" }, { mode: "create" }), { ok: false, error: "INVALID_NAME" });
-  assert.deepEqual(
-    validateExtraPixelBody({ platform: "META", name: "a".repeat(EXTRA_PIXEL_NAME_MAX_LENGTH + 1), pixelId: "1234567890" }, { mode: "create" }),
-    { ok: false, error: "INVALID_NAME" },
-  );
+test("extra pixels: the public list carries enabled pixels only, ids and platform, never the internal name", () => {
+  const stored = [meta("1111111", "سرّي 1"), meta("2222222", "سرّي 2", { enabled: false }), { platform: "tiktok", pixelId: "C1ABCDEFGHIJ23456789", name: "سرّي 3" }, { platform: "ga4", pixelId: "G-ABC123XYZ", name: "سرّي 4" }];
+  const pub = publicExtraPixels(stored);
+  assert.deepEqual(pub, [
+    { platform: "meta", pixelId: "1111111" },
+    { platform: "tiktok", pixelId: "C1ABCDEFGHIJ23456789" },
+    { platform: "ga4", pixelId: "G-ABC123XYZ" },
+  ]);
+  assert.ok(!JSON.stringify(pub).includes("سرّي"));
 });
 
-test("update: only the fields sent are checked, and the platform stays fixed", () => {
-  assert.deepEqual(validateExtraPixelBody({ enabled: false }, { mode: "update", currentPlatform: "META" }), { ok: true, value: { enabled: false } });
-  assert.deepEqual(validateExtraPixelBody({ name: "جديد" }, { mode: "update", currentPlatform: "GA4" }), { ok: true, value: { name: "جديد" } });
-  // The id format follows the platform stored on the row, not anything sent in the body.
-  assert.deepEqual(
-    validateExtraPixelBody({ pixelId: "G-ABC123", platform: "META" }, { mode: "update", currentPlatform: "GA4" }),
-    { ok: true, value: { pixelId: "G-ABC123" } },
-  );
-  assert.deepEqual(validateExtraPixelBody({ pixelId: "1234" }, { mode: "update", currentPlatform: "META" }), { ok: false, error: "INVALID_PIXEL_ID" });
-  assert.deepEqual(validateExtraPixelBody({}, { mode: "update", currentPlatform: "META" }), { ok: false, error: "NOTHING_TO_UPDATE" });
-  assert.deepEqual(validateExtraPixelBody({ enabled: "yes" }, { mode: "update", currentPlatform: "META" }), { ok: false, error: "INVALID_ENABLED" });
+test("extra pixels: malformed stored rows are skipped instead of breaking the page config", () => {
+  assert.deepEqual(readStoredExtraPixels(undefined), []);
+  assert.deepEqual(readStoredExtraPixels("x"), []);
+  const rows = readStoredExtraPixels([null, 5, { platform: "meta" }, { platform: "meta", pixelId: "</script>", name: "x" }, meta("3333333", "سليم")]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].pixelId, "3333333");
 });
 
-test("collectPixelIds: legacy id first, then enabled extras of the same platform, without duplicates", () => {
-  const extras = [
-    { platform: "META", pixelId: "111111111111" },
-    { platform: "TIKTOK", pixelId: "TIKTOKAAAAAAAAAAAA" },
-    { platform: "META", pixelId: "222222222222" },
-    { platform: "META", pixelId: "111111111111" },
-  ];
-  assert.deepEqual(collectPixelIds("META", "999999999999", extras), ["999999999999", "111111111111", "222222222222"]);
-  assert.deepEqual(collectPixelIds("META", null, extras), ["111111111111", "222222222222"]);
-  assert.deepEqual(collectPixelIds("TIKTOK", "TIKTOKAAAAAAAAAAAA", extras), ["TIKTOKAAAAAAAAAAAA"]);
-  assert.deepEqual(collectPixelIds("X", null, extras), []);
-});
-
-test("no fixed cap: the rules accept any number of pixels for one platform", () => {
-  const extras = Array.from({ length: 500 }, (_, i) => ({ platform: "META", pixelId: String(100000 + i) }));
-  assert.equal(collectPixelIds("META", null, extras).length, 500);
+test("extra pixels: ids to load put the primary first and never repeat an id", () => {
+  const ids = resolvePixelIds({
+    facebookPixelId: "1111111",
+    tiktokPixelId: null,
+    xPixelId: "o1abc",
+    gaMeasurementId: "G-PRIMARY1",
+    extraPixels: [
+      { platform: "meta", pixelId: "1111111" },
+      { platform: "meta", pixelId: "2222222" },
+      { platform: "tiktok", pixelId: "C1ABCDEFGHIJ23456789" },
+      { platform: "x", pixelId: "O1ABC" },
+      { platform: "ga4", pixelId: "g-primary1" },
+      { platform: "ga4", pixelId: "G-SECOND22" },
+      { platform: "meta", pixelId: "bad id" },
+    ],
+  });
+  assert.deepEqual(ids.meta, ["1111111", "2222222"]);
+  assert.deepEqual(ids.tiktok, ["C1ABCDEFGHIJ23456789"]);
+  assert.deepEqual(ids.x, ["o1abc"]);
+  assert.deepEqual(ids.ga4, ["G-PRIMARY1", "G-SECOND22"]);
+  assert.deepEqual(resolvePixelIds(null), { meta: [], tiktok: [], x: [], ga4: [] });
 });

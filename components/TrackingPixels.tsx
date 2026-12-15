@@ -23,10 +23,7 @@ import {
   readConsent,
   subscribeConsent,
 } from "@/lib/tracking/consent";
-import {
-  collectPixelIds,
-  type ExtraPixelPlatform,
-} from "@/lib/tracking/extra-pixel-rules";
+import { resolvePixelIds } from "@/lib/tracking/extra-pixels";
 
 // ─── Vercel Analytics: which canonical events to forward ──────────────────────
 // Skip page_view (Vercel's <Analytics/> handles it), scroll_depth, and
@@ -296,16 +293,14 @@ function buildGa4Items(
 
 // ─── Pixel id helpers ─────────────────────────────────────────────────────────
 
+/** Platforms that can carry additional pixels, named as the dashboard and the pixel scripts use them. */
+type PixelPlatform = "META" | "TIKTOK" | "X" | "GA4";
+
 /** Every id to load for a platform: the legacy id first, then the enabled additional pixels. */
-function pixelIdsFor(c: TrackingConfig | null | undefined, platform: ExtraPixelPlatform): string[] {
+function pixelIdsFor(c: TrackingConfig | null | undefined, platform: PixelPlatform): string[] {
   if (!c) return [];
-  const primary =
-    platform === "META" ? c.facebookPixelId :
-    platform === "GA4" ? c.gaMeasurementId :
-    platform === "TIKTOK" ? c.tiktokPixelId :
-    platform === "X" ? c.xPixelId :
-    null;
-  return collectPixelIds(platform, primary, c.extraPixels ?? []);
+  const ids = resolvePixelIds(c);
+  return platform === "META" ? ids.meta : platform === "TIKTOK" ? ids.tiktok : platform === "X" ? ids.x : ids.ga4;
 }
 
 /** Only letters, digits, "_" and "-" reach an inline script. Ids are validated on save anyway. */
@@ -478,11 +473,10 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
       if (freshMeta.length) window.fbq("track", "PageView");
     }
 
-    // Google Analytics 4 and Google Ads share one gtag.js loader. GA4 ids need analytics consent,
-    // Google Ads ids need marketing consent.
+    // Google Analytics 4. GA4 ids need analytics consent. The primary id and every extra GA4 id
+    // are configured on the same gtag.js loader.
     const ga4Ids = hasConsent(consent, "analytics") ? pixelIdsFor(config, "GA4") : [];
-    const awIds = hasConsent(consent, "marketing") ? pixelIdsFor(config, "GOOGLE_ADS") : [];
-    if ((ga4Ids.length || awIds.length) && !injectedPixels.has("gtag")) {
+    if (ga4Ids.length && !injectedPixels.has("gtag")) {
       injectedPixels.add("gtag");
       window.dataLayer = window.dataLayer || [];
       function gtag(..._args: unknown[]) {
@@ -491,18 +485,13 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
       }
       (window as unknown as { gtag: (...a: unknown[]) => void }).gtag = gtag;
       gtag("js", new Date());
-      loadScript(`https://www.googletagmanager.com/gtag/js?id=${ga4Ids[0] ?? awIds[0]}`).catch(() => {});
+      loadScript(`https://www.googletagmanager.com/gtag/js?id=${ga4Ids[0]}`).catch(() => {});
     }
     if (window.gtag) {
       for (const id of ga4Ids) {
         if (injectedPixels.has(`ga4:${id}`)) continue;
         injectedPixels.add(`ga4:${id}`);
         window.gtag("config", id, { send_page_view: true });
-      }
-      for (const id of awIds) {
-        if (injectedPixels.has(`aw:${id}`)) continue;
-        injectedPixels.add(`aw:${id}`);
-        window.gtag("config", id);
       }
     }
     // TikTok Pixel

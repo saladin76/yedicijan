@@ -54,25 +54,27 @@ test("RootDocument: no unconditional GTM noscript iframe, and Clarity and engage
 });
 
 test("additional pixels: every enabled id of a platform is loaded and receives the events", () => {
-  // Several ids per platform are read through one helper, so the legacy id and the dashboard pixels share a path.
-  assert.match(pixels, /function pixelIdsFor\(c: TrackingConfig \| null \| undefined, platform: ExtraPixelPlatform\): string\[\]/);
-  assert.match(pixels, /collectPixelIds\(platform, primary, c\.extraPixels \?\? \[\]\)/);
+  // Every platform reads its ids through one helper that uses the shared resolver.
+  assert.match(pixels, /import \{ resolvePixelIds \} from "@\/lib\/tracking\/extra-pixels";/);
+  assert.match(pixels, /function pixelIdsFor\(c: TrackingConfig \| null \| undefined, platform: PixelPlatform\): string\[\]/);
+  assert.match(pixels, /const ids = resolvePixelIds\(c\);/);
   // Meta: one bootstrap, then one init per id; fbq sends each event to every initialised id.
   assert.match(pixels, /fbq\("init", id\);/);
-  // Google Analytics and Google Ads share the gtag loader; each id is configured once.
+  // GA4: each property is configured once and every event is sent to each one explicitly.
   assert.match(pixels, /gtag\("config", id, \{ send_page_view: true \}\)/);
-  assert.match(pixels, /window\.gtag\("config", id\);/);
-  // Every id is loaded in the TikTok and X scripts; ids are reduced to a safe character set first.
+  assert.match(pixels, /for \(const id of ga4Ids\) window\.gtag\("event", ga4EventName, \{ \.\.\.ga4, send_to: id \}\)/);
+  // TikTok and X: every id is loaded in the script; ids are reduced to a safe character set first.
   assert.match(pixels, /\$\{loads\}ttq\.page\(\);/);
   assert.match(pixels, /twq\("config","\$\{safePixelId\(id\)\}"\);/);
-  // Event firing: X sends once per id, and a donation counts when any Meta id is present.
   assert.match(pixels, /for \(const id of xIds\) \{/);
   assert.match(pixels, /if \(!pixelIdsFor\(configRef\.current, "META"\)\.length\) return false;/);
+  // Google Ads is not part of the additional pixels.
+  assert.doesNotMatch(pixels, /GOOGLE_ADS/);
 });
 
 test("additional pixel names never reach the browser: the public config carries only platform and id", () => {
   const settings = fs.readFileSync("lib/tracking/tracking-settings.ts", "utf8");
-  assert.match(settings, /return rows\.map\(\(row\) => \(\{ platform: row\.platform, pixelId: row\.pixelId \}\)\);/);
-  assert.doesNotMatch(settings, /extraPixels[^;]*name:/);
+  assert.match(settings, /extraPixels: publicExtraPixels\(row\?\.extraPixels\),/);
+  const extra = fs.readFileSync("lib/tracking/extra-pixels.ts", "utf8");
+  assert.match(extra, /export function publicExtraPixels[\s\S]*?\.map\(\(\{ platform, pixelId \}\) => \(\{ platform, pixelId \}\)\);/);
 });
-
