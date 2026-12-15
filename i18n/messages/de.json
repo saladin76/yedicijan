@@ -1421,5 +1421,70 @@
     "sendAnother": "Weitere Nachricht Senden",
     "metaDescription": "Institutionelle Partnerschaften mit Unternehmen, Organisationen und Geberinstitutionen, um unsere humanitären und Entwicklungsprojekte auszuweiten.",
     "trackOrgText": "Gemeinsame Umsetzungspartnerschaften bei humanitären und Entwicklungsprojekten."
+  },
+  "library": {
+    "reportsTitle": "Erfolge und Berichte",
+    "reportsLead": "Die veröffentlichten Jahres- und Tätigkeitsberichte des Vereins, jeweils als PDF zum Herunterladen.",
+    "reportsEyebrow": "Transparenz",
+    "noReports": "Es sind noch keine Berichte veröffentlicht.",
+    "downloadReport": "PDF herunterladen",
+    "programsTitle": "Unsere Videoprogramme",
+    "programsLead": "Folgen unserer Videoprogramme und Reihen in der richtigen Reihenfolge.",
+    "programsEyebrow": "Video",
+    "noPrograms": "Es sind noch keine Programme veröffentlicht.",
+    "kindProgram": "Programm",
+    "kindSeries": "Reihe",
+    "openChannelList": "Vollständige Liste auf YouTube öffnen",
+    "episodeFallback": "Folge {number}",
+    "achievementsVideoTitle": "Unsere Erfolge im Video",
+    "achievementsVideoLead": "Aufnahmen aus dem Feld zu den abgeschlossenen Projekten.",
+    "endorsementsVideoTitle": "Stimmen im Video",
+    "endorsementsVideoLead": "Was Begünstigte und Partner über unsere Arbeit sagen.",
+    "videosEyebrow": "Videothek",
+    "noVideos": "Es sind noch keine Videos veröffentlicht.",
+    "watchVideo": "Video ansehen",
+    "close": "Schließen"
+  },
+  "zakatCalculator": {
+    "metaTitle": "Zakat-Rechner",
+    "metaDescription": "Berechnen Sie Ihre Zakat auf Ersparnisse, Investments, Handelswaren, Gold und Silber mit den von Ihnen eingegebenen Gold- und Silberpreisen.",
+    "eyebrow": "Zakat",
+    "title": "Zakat-Rechner",
+    "lead": "Geben Sie Ihr Vermögen und den aktuellen Preis pro Gramm für Gold und Silber ein. Der Rechner zeigt, ob Ihr Vermögen das Nisab erreicht, und die Zakat von 2,5 %.",
+    "ratesTitle": "Edelmetallpreise",
+    "ratesHint": "Geben Sie den heutigen Preis pro Gramm in der Währung ein, die Sie für die Beträge unten verwenden. Es wird nichts gespeichert.",
+    "goldRate": "Goldpreis pro Gramm",
+    "silverRate": "Silberpreis pro Gramm",
+    "standard": "Nisab-Maßstab",
+    "standards": {
+      "gold85": "{grams} g Gold",
+      "goldDiyanet": "{grams} g Gold",
+      "silver": "{grams} g Silber"
+    },
+    "assetsTitle": "Ihr Vermögen",
+    "fields": {
+      "cash": "Bargeld und Bankguthaben",
+      "investments": "Aktien und Investmentfonds",
+      "tradeStock": "Handelswaren",
+      "tradeReceivables": "Handelsforderungen",
+      "owedToYou": "Ihnen geschuldete Beträge",
+      "goldGrams": "Gold (Gramm)",
+      "goldKarat": "Goldfeinheit",
+      "silverGrams": "Silber (Gramm)",
+      "debts": "Derzeit fällige Schulden"
+    },
+    "karat": "{karat} Karat",
+    "resultTitle": "Ergebnis",
+    "result": {
+      "assets": "Vermögen gesamt",
+      "debts": "Schulden",
+      "net": "Nettovermögen",
+      "nisab": "Nisab",
+      "needRates": "Preise eingeben",
+      "progress": "Fortschritt zum Nisab",
+      "due": "Fällige Zakat",
+      "notDue": "Unter dem Nisab: keine Zakat fällig"
+    },
+    "disclaimer": "Dies ist nur eine Orientierungsschätzung. Für eine Entscheidung in Ihrem Fall wenden Sie sich bitte an einen qualifizierten Gelehrten."
   }
 }

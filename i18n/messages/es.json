@@ -1421,5 +1421,70 @@
     "sendAnother": "Enviar Otro Mensaje",
     "metaDescription": "Alianzas institucionales con empresas, organizaciones y entidades donantes para ampliar nuestros proyectos humanitarios y de desarrollo.",
     "trackOrgText": "Alianzas de ejecución conjunta en proyectos humanitarios y de desarrollo."
+  },
+  "library": {
+    "reportsTitle": "Logros e informes",
+    "reportsLead": "Los informes anuales y periódicos publicados por la asociación, cada uno disponible en PDF para descargar.",
+    "reportsEyebrow": "Transparencia",
+    "noReports": "Todavía no hay informes publicados.",
+    "downloadReport": "Descargar PDF",
+    "programsTitle": "Nuestros programas en vídeo",
+    "programsLead": "Los episodios de nuestros programas y series en vídeo, en orden.",
+    "programsEyebrow": "Vídeo",
+    "noPrograms": "Todavía no hay programas publicados.",
+    "kindProgram": "Programa",
+    "kindSeries": "Serie",
+    "openChannelList": "Abrir la lista completa en YouTube",
+    "episodeFallback": "Episodio {number}",
+    "achievementsVideoTitle": "Nuestros logros en vídeo",
+    "achievementsVideoLead": "Grabaciones de campo de los proyectos que hemos completado.",
+    "endorsementsVideoTitle": "Testimonios en vídeo",
+    "endorsementsVideoLead": "Lo que dicen los beneficiarios y los socios sobre nuestro trabajo.",
+    "videosEyebrow": "Biblioteca de vídeos",
+    "noVideos": "Todavía no hay vídeos publicados.",
+    "watchVideo": "Ver el vídeo",
+    "close": "Cerrar"
+  },
+  "zakatCalculator": {
+    "metaTitle": "Calculadora de zakat",
+    "metaDescription": "Calcula tu zakat sobre ahorros, inversiones, mercancías, oro y plata, con los precios del oro y la plata que introduzcas.",
+    "eyebrow": "Zakat",
+    "title": "Calculadora de zakat",
+    "lead": "Introduce tus bienes y el precio actual del gramo de oro y de plata. La calculadora indica si tu patrimonio alcanza el nisab y el zakat debido del 2,5 %.",
+    "ratesTitle": "Precios de los metales",
+    "ratesHint": "Introduce el precio de hoy por gramo en la moneda que uses para los importes de abajo. No se guarda nada.",
+    "goldRate": "Precio del gramo de oro",
+    "silverRate": "Precio del gramo de plata",
+    "standard": "Criterio del nisab",
+    "standards": {
+      "gold85": "{grams} g de oro",
+      "goldDiyanet": "{grams} g de oro",
+      "silver": "{grams} g de plata"
+    },
+    "assetsTitle": "Tu patrimonio",
+    "fields": {
+      "cash": "Efectivo y ahorros bancarios",
+      "investments": "Acciones y fondos de inversión",
+      "tradeStock": "Mercancías de comercio",
+      "tradeReceivables": "Cuentas por cobrar comerciales",
+      "owedToYou": "Dinero que te deben",
+      "goldGrams": "Oro (gramos)",
+      "goldKarat": "Quilates del oro",
+      "silverGrams": "Plata (gramos)",
+      "debts": "Deudas vencidas ahora"
+    },
+    "karat": "{karat} quilates",
+    "resultTitle": "Resultado",
+    "result": {
+      "assets": "Total de bienes",
+      "debts": "Deudas",
+      "net": "Patrimonio neto",
+      "nisab": "Nisab",
+      "needRates": "Introduce los precios",
+      "progress": "Progreso hacia el nisab",
+      "due": "Zakat debido",
+      "notDue": "Por debajo del nisab: no hay zakat debido"
+    },
+    "disclaimer": "Es solo una estimación orientativa. Para un dictamen sobre tu caso, consulta a un erudito cualificado."
   }
 }

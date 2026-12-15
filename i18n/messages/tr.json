@@ -1421,5 +1421,70 @@
     "sendAnother": "Başka Bir Mesaj Gönder",
     "metaDescription": "Şirketler, kuruluşlar ve bağışçı kurumlarla kurumsal ortaklıklar; insani yardım ve kalkınma projelerimizi daha geniş ölçekte hayata geçirmek için.",
     "trackOrgText": "İnsani yardım ve kalkınma projelerinde ortak uygulama ortaklıkları."
+  },
+  "library": {
+    "reportsTitle": "Başarılarımız ve raporlar",
+    "reportsLead": "Vakfın yayımlanmış yıllık ve dönemsel raporları; her biri indirilebilir PDF olarak.",
+    "reportsEyebrow": "Şeffaflık",
+    "noReports": "Henüz yayımlanmış rapor yok.",
+    "downloadReport": "PDF indir",
+    "programsTitle": "Video programlarımız",
+    "programsLead": "Video programlarımızın ve dizilerimizin bölümleri sırasıyla.",
+    "programsEyebrow": "Video",
+    "noPrograms": "Henüz yayımlanmış program yok.",
+    "kindProgram": "Program",
+    "kindSeries": "Dizi",
+    "openChannelList": "Tam listeyi YouTube'da aç",
+    "episodeFallback": "Bölüm {number}",
+    "achievementsVideoTitle": "Videoda başarılarımız",
+    "achievementsVideoLead": "Tamamladığımız projelerden saha kayıtları.",
+    "endorsementsVideoTitle": "Videoda referanslar",
+    "endorsementsVideoLead": "Faydalanıcıların ve ortakların çalışmalarımız hakkında söyledikleri.",
+    "videosEyebrow": "Video kütüphanesi",
+    "noVideos": "Henüz yayımlanmış video yok.",
+    "watchVideo": "Videoyu izle",
+    "close": "Kapat"
+  },
+  "zakatCalculator": {
+    "metaTitle": "Zekat hesaplayıcı",
+    "metaDescription": "Birikim, yatırım, ticaret malı, altın ve gümüşünüz için zekatınızı, girdiğiniz altın ve gümüş fiyatlarıyla hesaplayın.",
+    "eyebrow": "Zekat",
+    "title": "Zekat hesaplayıcı",
+    "lead": "Varlıklarınızı ve gram altın ile gümüşün güncel fiyatını girin. Hesaplayıcı, servetinizin nisaba ulaşıp ulaşmadığını ve yüzde 2,5 oranındaki ödenecek zekatı gösterir.",
+    "ratesTitle": "Değerli maden fiyatları",
+    "ratesHint": "Aşağıdaki tutarlarda kullandığınız para biriminde, bugünkü gram fiyatını girin. Hiçbir veri kaydedilmez.",
+    "goldRate": "Gram altın fiyatı",
+    "silverRate": "Gram gümüş fiyatı",
+    "standard": "Nisap ölçütü",
+    "standards": {
+      "gold85": "{grams} g altın",
+      "goldDiyanet": "{grams} g altın",
+      "silver": "{grams} g gümüş"
+    },
+    "assetsTitle": "Varlıklarınız",
+    "fields": {
+      "cash": "Nakit ve banka birikimleri",
+      "investments": "Hisse senetleri ve yatırım fonları",
+      "tradeStock": "Ticaret malları",
+      "tradeReceivables": "Ticari alacaklar",
+      "owedToYou": "Size borçlu olunan tutarlar",
+      "goldGrams": "Altın (gram)",
+      "goldKarat": "Altın ayarı",
+      "silverGrams": "Gümüş (gram)",
+      "debts": "Şu an ödenmesi gereken borçlar"
+    },
+    "karat": "{karat} ayar",
+    "resultTitle": "Sonuç",
+    "result": {
+      "assets": "Toplam varlık",
+      "debts": "Borçlar",
+      "net": "Net servet",
+      "nisab": "Nisap",
+      "needRates": "Fiyatları girin",
+      "progress": "Nisaba ilerleme",
+      "due": "Ödenecek zekat",
+      "notDue": "Nisabın altında: zekat gerekmez"
+    },
+    "disclaimer": "Bu yalnızca yol gösterici bir tahmindir. Kendi durumunuz için hüküm almak üzere yetkin bir alime danışın."
   }
 }

@@ -1421,5 +1421,70 @@
     "sendAnother": "Send Another Message",
     "metaDescription": "Institutional partnerships with companies, organisations and donor bodies to scale our humanitarian and development projects.",
     "trackOrgText": "Joint implementation partnerships on humanitarian and development projects."
+  },
+  "library": {
+    "reportsTitle": "Achievements and reports",
+    "reportsLead": "The association's published annual and periodic reports, each available as a PDF to download.",
+    "reportsEyebrow": "Transparency",
+    "noReports": "No reports are published yet.",
+    "downloadReport": "Download PDF",
+    "programsTitle": "Our video programmes",
+    "programsLead": "Episodes of our video programmes and series, in order.",
+    "programsEyebrow": "Video",
+    "noPrograms": "No programmes are published yet.",
+    "kindProgram": "Programme",
+    "kindSeries": "Series",
+    "openChannelList": "Open the full list on YouTube",
+    "episodeFallback": "Episode {number}",
+    "achievementsVideoTitle": "Our achievements on video",
+    "achievementsVideoLead": "Field recordings of the projects we have completed.",
+    "endorsementsVideoTitle": "Testimonials on video",
+    "endorsementsVideoLead": "What beneficiaries and partners say about our work.",
+    "videosEyebrow": "Video library",
+    "noVideos": "No videos are published yet.",
+    "watchVideo": "Watch video",
+    "close": "Close"
+  },
+  "zakatCalculator": {
+    "metaTitle": "Zakat calculator",
+    "metaDescription": "Calculate your zakat on savings, investments, trade goods, gold and silver, using the gold and silver rates you enter.",
+    "eyebrow": "Zakat",
+    "title": "Zakat calculator",
+    "lead": "Enter your assets and the current price per gram of gold and silver. The calculator shows whether your wealth reaches the nisab and the zakat due at 2.5%.",
+    "ratesTitle": "Metal rates",
+    "ratesHint": "Enter today's price per gram in the currency you use for the amounts below. Nothing is saved.",
+    "goldRate": "Gold price per gram",
+    "silverRate": "Silver price per gram",
+    "standard": "Nisab standard",
+    "standards": {
+      "gold85": "{grams} g of gold",
+      "goldDiyanet": "{grams} g of gold",
+      "silver": "{grams} g of silver"
+    },
+    "assetsTitle": "Your wealth",
+    "fields": {
+      "cash": "Cash and bank savings",
+      "investments": "Shares and investment funds",
+      "tradeStock": "Trade goods",
+      "tradeReceivables": "Trade receivables",
+      "owedToYou": "Money owed to you",
+      "goldGrams": "Gold (grams)",
+      "goldKarat": "Gold purity",
+      "silverGrams": "Silver (grams)",
+      "debts": "Debts due now"
+    },
+    "karat": "{karat} karat",
+    "resultTitle": "Result",
+    "result": {
+      "assets": "Total assets",
+      "debts": "Debts",
+      "net": "Net wealth",
+      "nisab": "Nisab",
+      "needRates": "Enter the rates",
+      "progress": "Progress towards the nisab",
+      "due": "Zakat due",
+      "notDue": "Below the nisab: no zakat is due"
+    },
+    "disclaimer": "This is an estimate for guidance only. For a ruling on your own case, consult a qualified scholar."
   }
 }

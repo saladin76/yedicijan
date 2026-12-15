@@ -1,59 +1,77 @@
-// GET /api/videos/admin?campaignId=...&type=ACHIEVEMENT
-// Read-only list of a campaign's videos. The target schema has no video model, so this reads
-// the campaign-level `videoUrl` and each locale's `videoUrl` on CampaignTranslation.
-// `type` is accepted only as ACHIEVEMENT (the one the dashboard asks for); nothing is stored per type.
-
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { prisma } from "@/lib/prisma";
-import { whereByIdOrAnyLocaleSlug } from "@/lib/slug";
+import { authOptions } from "../../auth/[...nextauth]/options";
+import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { isVideoType } from "@/lib/content/video-write";
 
-const querySchema = z.object({
-  campaignId: z.string().trim().min(1).max(200),
-  type: z.literal("ACHIEVEMENT").optional(),
-});
-
+/**
+ * GET /api/videos/admin  the dashboard listing.
+ *
+ * Unlike the public pages (`lib/minbar/library-read.ts`) this returns inactive
+ * rows and ignores `localeFilter`, so it sits behind the dashboard permission
+ * gate. `?campaignId=` is the campaign editor's read and needs the campaigns
+ * permission; anything else needs siteContent. `?type=` narrows it to one tab.
+ */
 export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const denied = requireAdminOrDashboardPermission(session, "campaigns");
+    const campaignParam = request.nextUrl.searchParams.get("campaignId");
+    const denied = requireAdminOrDashboardPermission(session, campaignParam ? "campaigns" : "siteContent");
     if (denied) return denied;
 
-    const parsed = querySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid query: campaignId is required and type must be ACHIEVEMENT" }, { status: 400 });
-    }
+    const typeParam = request.nextUrl.searchParams.get("type");
+    const type = isVideoType(typeParam) ? typeParam : undefined;
 
-    const campaign = await prisma.campaign.findFirst({
-      where: whereByIdOrAnyLocaleSlug(parsed.data.campaignId),
+    const campaignId = request.nextUrl.searchParams.get("campaignId");
+    if (campaignId && !/^[a-f0-9]{24}$/i.test(campaignId)) return NextResponse.json({ error: "مشروع غير صالح" }, { status: 400 });
+    const rows = await prisma.video.findMany({
+      where: { ...(type ? { type } : {}), ...(campaignId ? { campaignIds: { has: campaignId } } : {}) },
+      orderBy: [{ type: "asc" }, { order: "asc" }],
       select: {
         id: true,
+        slug: true,
+        type: true,
         title: true,
+        youtubeId: true,
+        url: true,
+        thumbnail: true,
+        regionKey: true,
+        campaignIds: true,
+        sourceUpdateId: true,
+        localeFilter: true,
+        showOnHome: true,
+        order: true,
         isActive: true,
-        videoUrl: true,
-        translations: { select: { locale: true, title: true, videoUrl: true } },
+        _count: { select: { translations: true } },
       },
     });
-    if (!campaign) return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
 
-    const items: Array<{ id: string; title: string; isActive: boolean; url: string; sourceUpdateId: null }> = [];
-    if (campaign.videoUrl?.trim()) {
-      items.push({ id: `${campaign.id}:base`, title: campaign.title, isActive: campaign.isActive, url: campaign.videoUrl.trim(), sourceUpdateId: null });
-    }
-    for (const t of campaign.translations) {
-      const url = t.videoUrl?.trim();
-      // A locale video that repeats the campaign-level one is not a second video.
-      if (!url || url === campaign.videoUrl?.trim()) continue;
-      items.push({ id: `${campaign.id}:${t.locale}`, title: t.title || campaign.title, isActive: campaign.isActive, url, sourceUpdateId: null });
-    }
+    const linkedIds = [...new Set(rows.flatMap(row => row.campaignIds || []))];
+    const linkedProjects = linkedIds.length ? await prisma.campaign.findMany({ where: { id: { in: linkedIds } }, select: { id: true, title: true } }) : [];
+    const projectsById = new Map(linkedProjects.map(project => [project.id, project]));
+    const items = rows.map((v) => ({
+      id: v.id,
+      slug: v.slug,
+      type: v.type,
+      title: v.title,
+      youtubeId: v.youtubeId ?? "",
+      url: v.url ?? "",
+      thumbnail: v.thumbnail ?? "",
+      regionKey: v.regionKey ?? "",
+      campaignIds: v.campaignIds || [],
+      sourceUpdateId: v.sourceUpdateId,
+      campaigns: (v.campaignIds || []).flatMap(id => projectsById.has(id) ? [projectsById.get(id)] : []),
+      localeFilter: v.localeFilter,
+      showOnHome: v.showOnHome,
+      order: v.order,
+      isActive: v.isActive,
+      translationCount: v._count.translations,
+    }));
 
     return NextResponse.json({ items });
   } catch (error) {
-    console.error("Error fetching campaign videos:", error);
+    console.error("Error fetching videos:", error);
     return NextResponse.json({ error: "Failed to fetch videos" }, { status: 500 });
   }
 }

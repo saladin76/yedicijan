@@ -1421,5 +1421,70 @@
     "sendAnother": "Kirim Pesan Lain",
     "metaDescription": "Kemitraan kelembagaan dengan perusahaan, organisasi, dan lembaga donor untuk memperluas proyek kemanusiaan dan pembangunan kami.",
     "trackOrgText": "Kemitraan pelaksanaan bersama dalam proyek kemanusiaan dan pembangunan."
+  },
+  "library": {
+    "reportsTitle": "Pencapaian dan laporan",
+    "reportsLead": "Laporan tahunan dan berkala lembaga yang telah dipublikasikan, masing-masing tersedia dalam PDF untuk diunduh.",
+    "reportsEyebrow": "Transparansi",
+    "noReports": "Belum ada laporan yang dipublikasikan.",
+    "downloadReport": "Unduh PDF",
+    "programsTitle": "Program video kami",
+    "programsLead": "Episode dari program dan seri video kami, sesuai urutannya.",
+    "programsEyebrow": "Video",
+    "noPrograms": "Belum ada program yang dipublikasikan.",
+    "kindProgram": "Program",
+    "kindSeries": "Seri",
+    "openChannelList": "Buka daftar lengkap di YouTube",
+    "episodeFallback": "Bagian {number}",
+    "achievementsVideoTitle": "Pencapaian kami dalam video",
+    "achievementsVideoLead": "Rekaman lapangan dari proyek-proyek yang telah kami selesaikan.",
+    "endorsementsVideoTitle": "Testimoni dalam video",
+    "endorsementsVideoLead": "Apa kata para penerima manfaat dan mitra tentang kerja kami.",
+    "videosEyebrow": "Perpustakaan video",
+    "noVideos": "Belum ada video yang dipublikasikan.",
+    "watchVideo": "Tonton video",
+    "close": "Tutup"
+  },
+  "zakatCalculator": {
+    "metaTitle": "Kalkulator zakat",
+    "metaDescription": "Hitung zakat Anda atas tabungan, investasi, barang dagangan, emas, dan perak dengan harga emas dan perak yang Anda masukkan.",
+    "eyebrow": "Zakat",
+    "title": "Kalkulator zakat",
+    "lead": "Masukkan harta Anda dan harga emas serta perak per gram saat ini. Kalkulator menunjukkan apakah harta Anda mencapai nisab dan zakat yang wajib dibayar sebesar 2,5%.",
+    "ratesTitle": "Harga logam",
+    "ratesHint": "Masukkan harga hari ini per gram dalam mata uang yang Anda gunakan untuk jumlah di bawah. Tidak ada data yang disimpan.",
+    "goldRate": "Harga emas per gram",
+    "silverRate": "Harga perak per gram",
+    "standard": "Standar nisab",
+    "standards": {
+      "gold85": "{grams} g emas",
+      "goldDiyanet": "{grams} g emas",
+      "silver": "{grams} g perak"
+    },
+    "assetsTitle": "Harta Anda",
+    "fields": {
+      "cash": "Uang tunai dan tabungan bank",
+      "investments": "Saham dan reksa dana",
+      "tradeStock": "Barang dagangan",
+      "tradeReceivables": "Piutang usaha",
+      "owedToYou": "Uang yang dipinjam orang lain dari Anda",
+      "goldGrams": "Emas (gram)",
+      "goldKarat": "Kadar emas",
+      "silverGrams": "Perak (gram)",
+      "debts": "Utang yang jatuh tempo sekarang"
+    },
+    "karat": "Emas {karat} karat",
+    "resultTitle": "Hasil",
+    "result": {
+      "assets": "Total harta",
+      "debts": "Utang",
+      "net": "Harta bersih",
+      "nisab": "Nisab",
+      "needRates": "Masukkan harga",
+      "progress": "Kemajuan menuju nisab",
+      "due": "Zakat yang wajib dibayar",
+      "notDue": "Di bawah nisab: tidak ada zakat yang wajib"
+    },
+    "disclaimer": "Ini hanya perkiraan sebagai panduan. Untuk keputusan atas kasus Anda, konsultasikan dengan ulama yang berkompeten."
   }
 }
