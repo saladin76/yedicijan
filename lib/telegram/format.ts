@@ -74,6 +74,7 @@ function formatIstanbulDateTime(d: Date | string): string {
 
 function statusBadge(d: { status: string; paidAt: Date | string | null }): { emoji: string; label: string } {
   if (d.status === "PAID" && d.paidAt) return { emoji: "✅", label: "ناجح" };
+  if (d.status === "PENDING") return { emoji: "⏳", label: "قيد التأكيد" };
   if (d.status === "PAID" && !d.paidAt) return { emoji: "⏳", label: "قيد التأكيد" };
   if (d.status === "FAILED") return { emoji: "❌", label: "فاشل" };
   return { emoji: "🕓", label: "معلق" };

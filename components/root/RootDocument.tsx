@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Poppins, Tajawal } from "next/font/google";
-import DeferredGTM from "@/components/DeferredGTM";
+import DeferredGTM, { ConsentGate } from "@/components/DeferredGTM";
 import MicrosoftClarity from "@/components/MicrosoftClarity";
 import EngagementInstrumentation from "@/components/EngagementInstrumentation";
 import { isKnownLocale, localeDirection } from "@/lib/locales";
@@ -281,14 +281,7 @@ export default function RootDocument({ locale, children }: { locale: string; chi
       <body
         className={`${poppins.variable} ${tajawal.variable} font-arabic antialiased`}
       >
-        <noscript>
-          <iframe
-            src="https://www.googletagmanager.com/ns.html?id=GTM-MMNBQQWB"
-            height="0"
-            width="0"
-            style={{ display: "none", visibility: "hidden" }}
-          />
-        </noscript>
+        {/* No <noscript> GTM iframe: without JavaScript there is no consent choice, so no tag may load. */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
@@ -306,10 +299,13 @@ export default function RootDocument({ locale, children }: { locale: string; chi
           dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
         />
         {children}
-        <MicrosoftClarity />
-        <Suspense fallback={null}>
-          <EngagementInstrumentation />
-        </Suspense>
+        {/* Analytics category: Clarity and engagement events start only after an explicit consent choice. */}
+        <ConsentGate category="analytics">
+          <MicrosoftClarity />
+          <Suspense fallback={null}>
+            <EngagementInstrumentation />
+          </Suspense>
+        </ConsentGate>
         <DeferredGTM />
       </body>
     </html>

@@ -60,11 +60,11 @@ export function payForHash(params: {
  * Derived from production callbacks rather than a document: it reproduces the
  * `ResponseHash` of every authorised response we hold, approved and declined.
  * The one exception is an MPI-stage failure (V034, the card never reached
- * authorisation), which is signed differently  and which is never a payment.
+ * authorisation), which is signed differently and which is never a payment.
  *
- * Without this check the OK callback trusted whatever was POSTed to it: the
- * order id is in the callback URL and the amount is the donor's own, so a
- * forged "ProcReturnCode=00" could mark an unpaid donation paid.
+ * It does NOT cover TxnResult, 3DStatus or PurchAmount. Those are checked separately
+ * in decidePayForOkCallback. Only this hash, which needs the merchant password, can
+ * authenticate an approval.
  */
 export function payForResponseHash(response: Record<string, unknown>, merchantPass: string): string {
   const field = (key: string) => String(response[key] ?? "");
@@ -92,11 +92,13 @@ export function verifyPayForResponseHash(
 }
 
 /**
- * Our own 3DPay request signature as the bank echoes it back (MbrId … Rnd, with `Hash`). Every callback
- * carries it, including 3D-stage failures (V034, MR…) whose ResponseHash is signed differently, and it
- * cannot be produced without the merchant password. Verified on all 236 production callbacks of the
- * previous 60 days (2026-11-18). Proof the callback is about an order we started; NOT proof of payment —
- * approvals still require verifyPayForResponseHash.
+ * Our own 3DPay request signature as the bank echoes it back (MbrId … Rnd, with `Hash`).
+ *
+ * This value is NOT secret: `initiate` returns the request `Hash` to every anonymous caller because the
+ * bank form needs it. It therefore proves only that the callback refers to an order we started (and that
+ * the MbrId/OrderId/PurchAmount/URLs/Rnd are unchanged). It is never proof of payment. Approvals require
+ * verifyPayForResponseHash, which the bank signs with the merchant password. The echo is still accepted
+ * for 3D-stage failures (V034, MR…), which the bank signs with the request hash rather than ResponseHash.
  */
 export function verifyPayForRequestEcho(response: Record<string, unknown>, merchantPass: string | undefined): boolean {
   const provided = String(response.Hash ?? "");
@@ -160,3 +162,106 @@ export function payForCallbackLocale(value: string | null | undefined): string {
   const v = String(value ?? "").toLowerCase();
   return isValidLocale(v) ? v : "en";
 }
+
+export type PayForOkDecision =
+  /** Approved, authenticated by the bank's ResponseHash, 3DStatus 1, same amount as requested. */
+  | { action: "settle" }
+  /** Not authenticated, or an approval the bank did not sign, or an amount we cannot check. Nothing changes. */
+  | { action: "ignore"; reason: "unauthenticated" | "unsigned_approval" | "unverifiable_amount" }
+  /** Authenticated, but the OrderId is linked to a different provider order. */
+  | { action: "order_mismatch" }
+  /** Authenticated decline or 3D failure. The donation becomes FAILED. */
+  | { action: "fail"; message: string };
+
+/**
+ * Decides what a PayFor OK callback may do to a donation. Pure, so it can be tested without the database.
+ *
+ * Rules, in order:
+ * 1. The OrderId must be the donation id or its providerOrderId. Otherwise: ignore.
+ * 2. The callback must be signed: a valid ResponseHash, or our request Hash echoed back.
+ *    The echo is public (initiate returns it), so it is accepted only for declines and 3D failures.
+ * 3. An approval (ProcReturnCode 00, TxnResult "Success", 3DStatus 1) settles only with a valid
+ *    ResponseHash. An approval with only the echo is ignored, which fails closed.
+ * 4. The amount must equal the snapshot recorded at initiate. A missing snapshot is never a match.
+ *    An approval whose amount cannot be checked is ignored, so no real charge is mislabelled FAILED.
+ * 5. Anything else that is authenticated is a decline and becomes FAILED.
+ */
+export function decidePayForOkCallback(input: {
+  response: Record<string, unknown>;
+  donationId: string;
+  providerOrderId: string | null | undefined;
+  snapshotPurchAmount: string | null | undefined;
+  merchantPass: string | undefined;
+}): PayForOkDecision {
+  const { response, donationId, providerOrderId, snapshotPurchAmount, merchantPass } = input;
+  const orderId = String(response.OrderId ?? response.orderId ?? "");
+  const procReturnCode = String(response.ProcReturnCode ?? response.procReturnCode ?? "");
+  const txnResult = String(response.TxnResult ?? response.txnResult ?? "");
+  const threeDStatus = String(response["3DStatus"] ?? "");
+  const purchAmount = String(response.PurchAmount ?? "");
+
+  if (!orderId || (orderId !== donationId && (!providerOrderId || orderId !== providerOrderId))) {
+    return { action: "ignore", reason: "unauthenticated" };
+  }
+
+  const responseHashOk = verifyPayForResponseHash(response, merchantPass);
+  const echoOk = verifyPayForRequestEcho(response, merchantPass);
+  if (!responseHashOk && !echoOk) return { action: "ignore", reason: "unauthenticated" };
+
+  if (providerOrderId && orderId !== providerOrderId) return { action: "order_mismatch" };
+
+  const approved =
+    procReturnCode === "00" && txnResult.trim().toLowerCase() === "success" && threeDStatus === "1";
+  if (!approved) {
+    const message =
+      String(response.ErrMsg ?? response.ErrorMessage ?? "").trim().slice(0, 300) ||
+      (threeDStatus !== "1" ? `3D Secure not completed (3DStatus ${threeDStatus || "empty"})` : "Payment failed");
+    return { action: "fail", message };
+  }
+
+  if (!responseHashOk) return { action: "ignore", reason: "unsigned_approval" };
+  if (!snapshotPurchAmount || !purchAmount) return { action: "ignore", reason: "unverifiable_amount" };
+  if (Number(purchAmount) !== Number(snapshotPurchAmount)) return { action: "fail", message: "Amount mismatch" };
+  return { action: "settle" };
+}
+
+/** Minimal donation shape the state helpers need. `status` is a string so the helpers stay pure. */
+export type DonationSettlementRow = { status: string; paidAt: Date | string | null | undefined };
+
+/**
+ * The status every new donation row is created with (donations POST, cart payment, retry clone).
+ * Only the bank's approved OK callback may move it to PAID.
+ */
+export const INITIAL_DONATION_STATUS = "PENDING" as const;
+
+/**
+ * True when the bank has not approved the donation. Covers PENDING and the legacy shape
+ * (status PAID with paidAt null) that rows created before PENDING existed still carry.
+ * A FAILED row is not unsettled: it has been decided.
+ */
+export function isUnsettledDonation(row: DonationSettlementRow): boolean {
+  if (row.paidAt) return false;
+  return row.status !== "FAILED";
+}
+
+/**
+ * Why `initiate` must refuse to send a donation to the bank, or null when it may proceed.
+ * A settled donation is never charged again; a failed one needs a retry clone, not a re-post.
+ */
+export function initiateBlockReason(row: DonationSettlementRow): "ALREADY_PAID" | "FAILED" | null {
+  if (row.paidAt) return "ALREADY_PAID";
+  if (row.status === "FAILED") return "FAILED";
+  return null;
+}
+
+/**
+ * A retry clones a donation into a fresh row. Only a FAILED source may be cloned: a PENDING source
+ * (or the legacy PAID + paidAt null shape) may still be approved by the bank, so cloning it could
+ * charge the donor twice.
+ */
+export function canRetryDonation(source: DonationSettlementRow): { ok: true } | { ok: false; reason: "SETTLED" | "UNSETTLED" } {
+  if (source.paidAt) return { ok: false, reason: "SETTLED" };
+  if (source.status === "FAILED") return { ok: true };
+  return { ok: false, reason: "UNSETTLED" };
+}
+

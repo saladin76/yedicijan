@@ -98,6 +98,8 @@ interface DonationDialogProps {
   categoryImage?: string;
   /** Pre-fill amount (e.g. from QuickDonate) */
   initialDonationAmount?: number;
+  /** Default true: a pre-filled amount jumps past the amount step. Pass false to keep the step so the donor can change the amount. */
+  skipAmountStep?: boolean;
   /** Saved with the donation for the team (e.g. zakat country and fields). */
   note?: string;
   /** Campaign quick-pick amounts; per-currency overrides resolved with current cookie currency */
@@ -134,6 +136,7 @@ const DonationDialog = ({
   categoryName = "",
   categoryImage,
   initialDonationAmount,
+  skipAmountStep = true,
   note,
   suggestedDonations,
   suggestedTeamSupport,
@@ -501,9 +504,9 @@ const DonationDialog = ({
   useEffect(() => {
     if (isOpen && initialDonationAmount != null && initialDonationAmount > 0) {
       setDonationAmount(initialDonationAmount);
-      setCurrentStep(1); // skip first step (donation amount)
+      if (skipAmountStep) setCurrentStep(1); // skip first step (donation amount)
     }
-  }, [isOpen, initialDonationAmount]);
+  }, [isOpen, initialDonationAmount, skipAmountStep]);
 
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;
@@ -2009,7 +2012,8 @@ const DonationDialog = ({
         if (paymentMethod === "CARD") {
           const newPan = cardDetails.cardNumber.replace(/\s/g, "");
 
-          // Save new card (fire-and-forget, non-blocking)
+          // Save new card (fire-and-forget, non-blocking). Only the PAN, expiry and name are sent,
+          // never the CVC. The server stores the PAN encrypted so saved-card charges can work later.
           if (
             useOwnCardForm &&
             !selectedCardId &&
@@ -2020,7 +2024,6 @@ const DonationDialog = ({
               .post("/api/credit-cards", {
                 cardNumber: newPan,
                 expiryDate: cardDetails.expiryDate,
-                cvc: cardDetails.cvv,
                 cardholderName: cardDetails.cardholderName || undefined,
               })
               .catch(() => {});

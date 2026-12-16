@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     // A settled donation is never sent to the bank again (double click, back button, replayed request).
-    // Settled means `paidAt` is set: `status` is "PAID" from the moment a donation is created.
+    // Settled means `paidAt` is set. A new donation is "PENDING" (no paidAt) until the bank's OK callback settles it.
     if (donation.paidAt) {
       return NextResponse.json({ error: "This donation is already paid", code: "ALREADY_PAID" }, { status: 409 });
     }
@@ -148,19 +148,6 @@ export async function POST(req: NextRequest) {
       merchantPass,
     });
 
-    console.log("[PayFor INITIATE] Hash debug:", {
-      mbrId,
-      orderId,
-      purchAmount,
-      okUrl,
-      failUrl,
-      txnType,
-      installmentCount,
-      rnd,
-      hash,
-      currency,
-    });
-
     await prisma.donation.update({
       where: { id: donation.id },
       data: {
@@ -189,6 +176,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // The browser posts these fields straight to the bank, so they are returned here. Hash is the request
+    // signature and is public by design: it proves only that a callback is about this order, never payment.
+    // Approval is decided by the bank's ResponseHash in the OK callback (lib/payfor.ts decidePayForOkCallback).
     const formFields: Record<string, string> = {
       MbrId: mbrId,
       MerchantID: merchantId,

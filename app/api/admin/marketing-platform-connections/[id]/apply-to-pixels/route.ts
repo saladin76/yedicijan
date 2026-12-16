@@ -4,7 +4,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { prisma } from "@/lib/prisma";
 import { auditActorFromDashboardSession, writeAuditLog } from "@/lib/audit-log";
-import { redactSecretsFromMetadata } from "@/lib/marketing/secrets";
+import { readStoredSecret, redactSecretsFromMetadata } from "@/lib/marketing/secrets";
 
 const TRACKING_COLLECTION = "TrackingSettings";
 
@@ -135,7 +135,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const row = await prisma.marketingPlatformConnection.findUnique({ where: { id } });
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const mapped = mapConnectionToTracking(row);
+  // Stored secrets are decrypted here, server-side only, to copy them into tracking settings.
+  const mapped = mapConnectionToTracking({
+    ...row,
+    accessToken: readStoredSecret(row.accessToken),
+    appSecret: readStoredSecret(row.appSecret),
+    apiSecret: readStoredSecret(row.apiSecret),
+  });
   if (mapped.unsupported) {
     return NextResponse.json(
       {

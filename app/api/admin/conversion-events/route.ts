@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { requireAnyDashboardPermission } from "@/lib/dashboard/any-permission";
 import { prisma } from "@/lib/prisma";
 import { ensureConversionEventIndexes } from "@/lib/tracking/conversion-event-indexes";
 import { rawCommand } from "@/lib/prisma-raw-command";
@@ -161,7 +161,7 @@ function auditToEvent(row: AuditFallbackRow): ConversionEventLike {
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions);
   // Minber al-Aqsa gates this on "pixels" (Marketing > Tracking); Yedicihan's own conversion-events page uses "ads". Either opens it.
-  const denied = requireAdminOrDashboardPermission(session, "pixels") && requireAdminOrDashboardPermission(session, "ads");
+  const denied = requireAnyDashboardPermission(session, ["pixels", "ads"]);
   if (denied) return denied;
 
   await ensureConversionEventIndexes();

@@ -12,6 +12,7 @@
 import { prisma } from "@/lib/prisma";
 import type { SyncClient, SyncMessagingSnapshot } from "./types";
 import { missingConfigResult } from "./types";
+import { readStoredSecret } from "../secrets";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,9 +33,10 @@ function classifyChannel(
 }
 
 export const syncTwilio: SyncClient = async ({ connection, dateFrom, dateTo }) => {
-  if (!connection.accountId || !connection.authToken) {
+  const authToken = readStoredSecret(connection.authToken);
+  if (!connection.accountId || !authToken) {
     return missingConfigResult(
-      [!connection.accountId ? "accountId" : "", !connection.authToken ? "authToken" : ""].filter(
+      [!connection.accountId ? "accountId" : "", !authToken ? "authToken" : ""].filter(
         (x) => x.length > 0
       ),
       "ناقص بيانات Twilio — Account SID و Auth Token مطلوبان قبل المزامنة."

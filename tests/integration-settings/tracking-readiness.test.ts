@@ -12,6 +12,7 @@ function fixture({ allowed = true, saved = {} as Record<string, unknown> } = {})
     "next-auth": { getServerSession: async () => ({ user: { role: "ADMIN" } }) },
     "@/app/api/auth/[...nextauth]/options": { authOptions: {} },
     "@/lib/dashboard/api-auth": { requireAdminOrDashboardPermission: (_session: unknown, permission: string) => { assert.ok(["platformConnectionsTest", "pixels"].includes(permission), permission); /* Yedicihan: its pixels page may test too */ return allowed ? null : { status: 403 }; } },
+    "@/lib/dashboard/any-permission": { requireAnyDashboardPermission: (_session: unknown, keys: string[]) => { for (const permission of keys) assert.ok(["platformConnections", "platformConnectionsManage", "platformConnectionsTest", "pixels"].includes(permission), permission); /* OR gate: the stub grants the same decision the real helper would give for each allowed key */ return allowed ? null : { status: 403 }; } },
     "@/lib/audit-log": { auditActorFromDashboardSession: () => ({}), writeAuditLog: async (row: Record<string, unknown>) => { audits.push(row); } },
     "@/lib/tracking/meta-capi": { sendMetaCapiEvent: () => { throw new Error("Readiness must not contact a provider"); } },
     "@/lib/tracking/tracking-settings": {

@@ -12,6 +12,7 @@ import {
   normalizeUserSlug,
 } from "@/lib/slug";
 import { invalidatePublicCache } from "@/lib/server/swr-cache";
+import { postVisibilityWhere } from "@/lib/access/public-view";
 
 const globalForPrisma = global as unknown as { prisma: PrismaClient };
 const prisma = globalForPrisma.prisma || new PrismaClient();
@@ -26,7 +27,11 @@ export async function GET(request: NextRequest) {
     const locale = params.get('locale') || 'ar';
     const search = params.get('search')?.toLowerCase();
 
-    const where = search
+    // Drafts are returned only to users who can edit the blog. Everyone else gets published posts.
+    const session = await getServerSession(authOptions);
+    const canSeeDrafts = !requireAdminOrDashboardPermission(session, "blog");
+
+    const searchWhere = search
       ? {
           OR: [
             { title: { contains: search, mode: 'insensitive' as const } },
@@ -62,6 +67,7 @@ export async function GET(request: NextRequest) {
           ],
         }
       : undefined;
+    const where = postVisibilityWhere(searchWhere, canSeeDrafts);
 
     const posts = await prisma.post.findMany({
       where,

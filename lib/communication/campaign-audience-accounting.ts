@@ -64,7 +64,13 @@ export function recipientExclusionReason(
     if (isWhatsappExplicitlyUnsubscribed(profile)) return "DO_NOT_CONTACT";
     return hasWhatsappOptIn(profile) ? null : "WHATSAPP_OPT_IN_REQUIRED";
   }
-  if (channel === "EMAIL") return /^elastic-email:(?:unsubscribe|complaint|hard-bounce)$|email-unsubscribe/i.test(profile?.consentSource || "") ? "DO_NOT_CONTACT" : null;
+  if (channel === "EMAIL") {
+    if (/^elastic-email:(?:unsubscribe|complaint|hard-bounce)$|email-unsubscribe/i.test(profile?.consentSource || "")) return "DO_NOT_CONTACT";
+    // Same rule as the automatic dispatcher (automaticConsentBlock) and the retry guard:
+    // a campaign email needs an existing profile with emailOptIn === true. Absence is not consent.
+    if (!profile) return "NEEDS_CONSENT_REVIEW";
+    return profile.emailOptIn === true ? null : "EMAIL_OPT_IN_REQUIRED";
+  }
   if (!profile) return "NEEDS_CONSENT_REVIEW";
   if (channel === "SMS" && profile.smsOptIn !== true) return "SMS_OPT_IN_REQUIRED";
   return null;

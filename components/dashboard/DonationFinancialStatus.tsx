@@ -10,7 +10,8 @@ import { dt } from "@/lib/dashboard/i18n";
  * banks, so it is payment code and is not ported. The pill therefore shows the donation status only:
  * settled (paid with a settlement date), failed, or awaiting confirmation.
  */
-export type FinancialStatusDonation = { status?: string | null; paidAt?: string | Date | null; securityMode?: string | null };
+export type DonationFinancialStatusValue = "PENDING" | "PAID" | "FAILED";
+export type FinancialStatusDonation = { status?: DonationFinancialStatusValue | string | null; paidAt?: string | Date | null; securityMode?: string | null };
 export function DonationFinancialStatus({ donation, onFailure }: { donation: FinancialStatusDonation; onFailure?: () => void }) {
   const settled = Boolean(donation.paidAt) && donation.status === "PAID";
   const label = donation.status === "FAILED" ? dt("فاشل") : settled ? dt("ناجح") : dt("قيد التأكيد");

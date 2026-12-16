@@ -475,12 +475,12 @@ const CartPaymentDialog = ({
         const donationId = res.data.donation.id as string;
         const newPan = cardDetails.cardNumber.replace(/\s/g, "");
 
-        // Save new card fire-and-forget
+        // Save new card fire-and-forget. The CVC is never sent for saving.
+        // The server stores the PAN encrypted so saved-card charges can work later.
         if (useOwnCardForm && !selectedCardId && session?.user?.id && newPan.length >= 13) {
           axios.post("/api/credit-cards", {
             cardNumber:     newPan,
             expiryDate:     cardDetails.expiryDate,
-            cvc:            cardDetails.cvv,
             cardholderName: cardDetails.cardholderName || undefined,
           }).catch(() => {});
         }

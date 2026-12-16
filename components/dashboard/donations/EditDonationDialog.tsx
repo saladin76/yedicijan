@@ -1,7 +1,7 @@
 "use client";
 
 import { DONATION_FINANCIAL_UPDATED } from "@/hooks/useLiveDonationRefresh";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { toast } from "react-hot-toast";
 import { AlertTriangle, Loader2, Plus, X } from "lucide-react";
@@ -31,7 +31,7 @@ interface DonationDetail {
   amount: number;
   totalAmount: number;
   currency: string;
-  status: "PAID" | "FAILED";
+  status: "PAID" | "FAILED" | "PENDING";
   paidAt: string | null;
   donor?: { name: string | null; email: string | null } | null;
   items: { campaignId: string; amount: number; campaign: { title: string } }[];
@@ -73,6 +73,14 @@ export function EditDonationDialog({ donationId, onClose, onSaved }: Props) {
   // Picker datasets — fetched once when dialog opens.
   const [campaigns, setCampaigns] = useState<CampaignOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+
+  // The parent passes a new onClose on every render (and the donation list re-renders on its 30 s live
+  // refresh). Keep the latest one in a ref so the load effect below re-runs only when donationId changes,
+  // instead of reloading the form and overwriting unsaved edits.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     let cancelled = false;
@@ -141,7 +149,7 @@ export function EditDonationDialog({ donationId, onClose, onSaved }: Props) {
       } catch (err) {
         console.error("[Edit Donation] load failed:", err);
         toast.error("فشل في تحميل تفاصيل التبرع");
-        onClose();
+        onCloseRef.current();
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -150,7 +158,7 @@ export function EditDonationDialog({ donationId, onClose, onSaved }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [donationId, onClose]);
+  }, [donationId]);
 
   const newAmountSum = useMemo(
     () => editableItems.reduce((s, it) => s + (Number(it.amount) || 0), 0),

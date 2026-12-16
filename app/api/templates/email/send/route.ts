@@ -16,6 +16,9 @@ import { logSentMessage } from "@/lib/messaging/log-sent";
 import { getActiveElasticEmailRuntimeConfig } from "@/lib/communication/runtime-config";
 import { sendArchivedEmail } from "@/lib/communication/system-email";
 
+/** Largest audience one request may email. Each recipient is sent serially inside this request. */
+const MAX_RECIPIENTS_PER_SEND = 500;
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -48,6 +51,18 @@ export async function POST(request: NextRequest) {
   const template = await prisma.emailTemplate.findUnique({ where: { id: templateId } });
   if (!template) return NextResponse.json({ error: "Template not found" }, { status: 404 });
   const userIds = target.kind === "user" ? [target.userId] : await resolveDonorIds(target.filters);
+  if (userIds.length > MAX_RECIPIENTS_PER_SEND) {
+    return NextResponse.json(
+      {
+        error: `A single send is limited to ${MAX_RECIPIENTS_PER_SEND} recipients (this audience has ${userIds.length}). Narrow the filters and send in parts.`,
+        messageAr: `الإرسال الواحد محدود بـ ${MAX_RECIPIENTS_PER_SEND} مستلمًا (الجمهور الحالي ${userIds.length}). ضيّق الفلاتر وأرسل على دفعات.`,
+        code: "BULK_LIMIT_EXCEEDED",
+        max: MAX_RECIPIENTS_PER_SEND,
+        total: userIds.length,
+      },
+      { status: 400 }
+    );
+  }
   if (!userIds.length) return NextResponse.json({ sent: 0, failed: [], skipped: 0, total: 0 });
   const contexts = await loadContextsForUserIds(userIds);
   const actor = auditActorFromDashboardSession(session!);

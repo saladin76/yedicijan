@@ -7,6 +7,12 @@ export const META_REASONS = {
   NOT_CONFIGURED: "META_WHATSAPP_NOT_CONFIGURED",
   SENDER_MISSING_PHONE_NUMBER_ID: "META_WHATSAPP_SENDER_MISSING_PHONE_NUMBER_ID",
   REQUEST_FAILED: "META_WHATSAPP_REQUEST_FAILED",
+  /**
+   * The request may have reached Meta but no usable response came back (timeout, dropped connection,
+   * 5xx, unreadable 2xx body). The message may already be delivered, so it must never be auto-resent.
+   * Kept as a REQUEST_FAILED variant so existing substring checks still treat it as uncertain.
+   */
+  REQUEST_UNCERTAIN: "META_WHATSAPP_REQUEST_FAILED_UNCERTAIN",
   INVALID_RESPONSE: "META_WHATSAPP_INVALID_RESPONSE",
   UNAUTHORIZED: "META_WHATSAPP_UNAUTHORIZED",
   PHONE_NOT_IN_WABA: "META_WHATSAPP_PHONE_NOT_IN_WABA",

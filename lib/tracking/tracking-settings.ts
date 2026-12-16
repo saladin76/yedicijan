@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { publicExtraPixels, type PublicExtraPixel } from "@/lib/tracking/extra-pixels";
 
 export const TRACKING_SETTINGS_COLLECTION = "TrackingSettings";
 
@@ -11,6 +12,8 @@ export type PublicTrackingConfig = {
   googleAdsConversionLabel: string | null;
   tiktokPixelId: string | null;
   xPixelId: string | null;
+  
+  extraPixels: PublicExtraPixel[];
 };
 
 export type MetaCapiCredentials = {
@@ -58,6 +61,7 @@ export async function getPublicTrackingConfig(): Promise<PublicTrackingConfig> {
     googleAdsConversionLabel: trackingString(row, "googleAdsConversionLabel"),
     tiktokPixelId: trackingString(row, "tiktokPixelId"),
     xPixelId: trackingString(row, "xPixelId"),
+    extraPixels: publicExtraPixels(row?.extraPixels),
   };
 }
 

@@ -12,11 +12,12 @@ vm.runInNewContext(js, { module: mod });
 const name = mod.exports.institutionSenderName;
 
 test("the sender is the association's name in the message's language", () => {
-  assert.equal(name("ar"), "جمعية يدي جيهان الدولية للتضامن");
+  // The Arabic official name is the owner's content decision (content(ar), #30), used across the site.
+  assert.equal(name("ar"), "الهيئة الدولية للإغاثة الإنسانية");
   assert.equal(name("tr"), "Yedicihan Uluslararası Yardımlaşma Derneği");
   assert.equal(name("en"), "Yedicihan International Solidarity Association");
   assert.equal(name("tr-TR"), "Yedicihan Uluslararası Yardımlaşma Derneği");
-  for (const l of ["ar", "en", "fr", "tr", "id", "pt", "es", "de"]) assert.match(name(l) ?? "", /Yedicihan|يدي جيهان/, l);
+  for (const l of ["ar", "en", "fr", "tr", "id", "pt", "es", "de"]) assert.match(name(l) ?? "", /Yedicihan|الهيئة الدولية/, l);
   assert.equal(name("ru"), "Yedicihan International Solidarity Association", "other languages: English form");
   assert.doesNotMatch(src.slice(start, end), /Minb|منبر/);
 });

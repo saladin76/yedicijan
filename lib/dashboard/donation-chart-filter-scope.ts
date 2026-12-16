@@ -22,10 +22,13 @@ export function donationChartStatusWhere(
     createdAt: { gte: startDate, lte: endDate },
     OR: [{ paidAt: null }, { paidAt: { isSet: false } }],
   };
+  // PENDING, plus the legacy shape (status PAID with paidAt null) that predates the PENDING status.
   const pending = {
-    status: "PAID",
     createdAt: { gte: startDate, lte: endDate },
-    OR: [{ paidAt: null }, { paidAt: { isSet: false } }],
+    OR: [
+      { status: "PENDING" },
+      { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] },
+    ],
   };
   switch (status) {
     case "PAID": return paid;

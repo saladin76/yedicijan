@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { requireAnyDashboardPermission } from "@/lib/dashboard/any-permission";
 import { prisma } from "@/lib/prisma";
 import { rawCommand } from "@/lib/prisma-raw-command";
 import { getRawTrackingSettings, trackingBoolean, trackingString } from "@/lib/tracking/tracking-settings";
@@ -96,7 +96,8 @@ function buildDiagnostics(
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
-    const denied = requireAdminOrDashboardPermission(session, "platformConnections") && requireAdminOrDashboardPermission(session, "pixels"); // "pixels": Yedicihan's own pixels page
+    // Either permission opens it: "platformConnections" (shared) or "pixels" (Yedicihan's own pixels page).
+    const denied = requireAnyDashboardPermission(session, ["platformConnections", "pixels"]);
     if (denied) return denied;
 
     const row = await getRawTrackingSettings();

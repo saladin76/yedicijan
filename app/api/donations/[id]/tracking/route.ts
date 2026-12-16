@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { metaDonationEventId } from "@/lib/tracking/canonical";
 import { buildMetaUserData } from "@/lib/tracking/meta-capi";
+import { publicAdvancedMatching } from "@/lib/access/public-view";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -101,12 +102,13 @@ function buildBrowserAdvancedMatching(row: DonationTrackingRow) {
     date_of_birth: donor?.birthdate ?? null,
   });
 
-  const out: Record<string, string> = {};
+  // Only the keys the public pixel needs. Phone, DOB and external_id are not sent to anonymous callers.
+  const values: Record<string, string> = {};
   for (const key of ["em", "ph", "fn", "ln", "ct", "st", "country", "ge", "db", "external_id"] as const) {
     const value = firstString(metaUserData[key]);
-    if (value) out[key] = value;
+    if (value) values[key] = value;
   }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return publicAdvancedMatching(values);
 }
 
 export async function GET(

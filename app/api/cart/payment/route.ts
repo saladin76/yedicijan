@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { INITIAL_DONATION_STATUS } from "@/lib/payfor";
 import { isValidLocale } from "@/lib/locales";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/options";
@@ -17,6 +18,12 @@ import {
   normalizeDonorCountryCode,
 } from "@/lib/donations/donor-country-code";
 import { resolveGuestDonor } from "@/lib/users/resolve-guest-donor";
+import {
+  INVALID_AMOUNT_CODE,
+  checkRequestAmounts,
+  checkSharePurchase,
+  parsePayableAmount,
+} from "@/lib/cart/parse";
 
 export async function GET(request: NextRequest) {
   try {
@@ -125,6 +132,11 @@ export async function POST(request: NextRequest) {
     if (type !== "ONE_TIME") {
       return NextResponse.json({ error: "Only one-time donations are supported." }, { status: 400 });
     }
+    // Amounts the donor cannot pay are refused before a donor row is created or a payment starts.
+    const amountProblem = checkRequestAmounts({ items, teamSupport });
+    if (amountProblem) {
+      return NextResponse.json({ error: amountProblem.error, code: amountProblem.code }, { status: 400 });
+    }
 
     // Donation guard (observe-only in this release). Loaded lazily and fail-open, so a guard
     // problem can never stop a donation or affect payment processing.
@@ -206,8 +218,8 @@ export async function POST(request: NextRequest) {
     const isProject = (l: CartItemIn) => typeof l.campaignId === "string" && OBJECT_ID.test(l.campaignId);
     const isCategory = (l: CartItemIn) => typeof l.categoryId === "string" && OBJECT_ID.test(l.categoryId);
     // Exactly one target per line (a line with neither would be paid for but saved nowhere).
-    if (lines.some((l) => !(Number(l.amount) > 0) || isProject(l) === isCategory(l))) {
-      return NextResponse.json({ error: "Each cart line needs an amount and exactly one of campaignId or categoryId" }, { status: 400 });
+    if (lines.some((l) => parsePayableAmount(l.amount) === null || isProject(l) === isCategory(l))) {
+      return NextResponse.json({ error: "Each cart line needs an amount and exactly one of campaignId or categoryId", code: INVALID_AMOUNT_CODE }, { status: 400 });
     }
     const projectLines = lines.filter(isProject);
     const categoryLines = lines.filter(isCategory);
@@ -285,6 +297,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // A share line must cost exactly shareCount x the campaign's share price (server-computed).
+    for (const line of itemsResolved) {
+      if (line.shareCount == null) continue;
+      const c = campaigns.find((row) => row.id === line.campaignId);
+      const problem = c
+        ? checkSharePurchase({
+            amount: line.amount,
+            amountUSD: line.amountUSD,
+            shareCount: line.shareCount,
+            currency: currencyNorm,
+            fundraisingMode: c.fundraisingMode,
+            sharePriceUSD: c.sharePriceUSD,
+            suggestedShareCounts: c.suggestedShareCounts,
+          })
+        : null;
+      if (problem) {
+        return NextResponse.json({ error: problem.error, code: problem.code }, { status: 400 });
+      }
+    }
+
     const referralId = await resolveReferralId(referralCode);
 
     const validLocale =
@@ -302,7 +334,7 @@ export async function POST(request: NextRequest) {
           currency,
           fees: coverFees ? fees : 0,
           totalAmount: finalTotalAmount,
-          status: "PAID",
+          status: INITIAL_DONATION_STATUS, // PENDING until the bank OK callback settles it to PAID
           locale: validLocale ?? undefined,
           donorCountryCode: donorCountrySnapshot,
           donorId: donorId,

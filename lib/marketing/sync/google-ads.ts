@@ -6,14 +6,15 @@
  */
 import type { SyncClient } from "./types";
 import { missingConfigResult, notImplementedResult } from "./types";
+import { readStoredSecret } from "../secrets";
 
 export const syncGoogleAds: SyncClient = async ({ connection }) => {
   const missing: string[] = [];
   if (!connection.accountId) missing.push("accountId");
-  if (!connection.developerToken) missing.push("developerToken");
+  if (!readStoredSecret(connection.developerToken)) missing.push("developerToken");
   if (!connection.appId) missing.push("appId"); // OAuth client id
-  if (!connection.clientSecret) missing.push("clientSecret");
-  if (!connection.refreshToken) missing.push("refreshToken");
+  if (!readStoredSecret(connection.clientSecret)) missing.push("clientSecret");
+  if (!readStoredSecret(connection.refreshToken)) missing.push("refreshToken");
   if (missing.length > 0) {
     return missingConfigResult(
       missing,

@@ -5,6 +5,7 @@ import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { prisma } from "@/lib/prisma";
 import { auditActorFromDashboardSession, writeAuditLog } from "@/lib/audit-log";
+import { applySecretField, maskSecret, MarketingSecretError, readStoredSecret } from "@/lib/marketing/secrets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,10 +22,18 @@ const schema = z.object({
   enabled: z.boolean().optional(),
 });
 
-function maskSecret(value: string | null | undefined) {
-  if (!value) return null;
-  if (value.length <= 8) return "••••";
-  return `${value.slice(0, 4)}••••${value.slice(-4)}`;
+/** Masked preview of a stored key. Decrypts server-side only to mask it; never returns the raw key. */
+function keyPreviewFor(stored: string | null | undefined): string | null {
+  if (!stored) return null;
+  try {
+    return maskSecret(readStoredSecret(stored));
+  } catch {
+    return "•••";
+  }
+}
+
+function secureStorageUnavailable() {
+  return jsonNoStore({ error: "Secret storage is not configured (MARKETING_SECRET_KEY)" }, { status: 503 });
 }
 
 function jsonNoStore(body: unknown, init: ResponseInit = {}) {
@@ -49,7 +58,7 @@ export async function GET() {
       id: row.id,
       provider: row.accountName ?? "",
       model: row.accountId ?? "",
-      keyPreview: maskSecret(row.accessToken),
+      keyPreview: keyPreviewFor(row.accessToken),
       hasKey: Boolean(row.accessToken),
       baseUrl: row.businessId ?? "",
       assistantId: row.managerAccountId ?? "",
@@ -77,6 +86,17 @@ export async function POST(request: NextRequest) {
     orderBy: { updatedAt: "desc" },
   });
 
+  // The key is encrypted via applySecretField. An empty or masked keyValue keeps the stored key.
+  const keyPatch: Record<string, unknown> = {};
+  try {
+    applySecretField(keyPatch, "accessToken", d.keyValue);
+  } catch (error) {
+    // Fail closed: never store the key in plaintext when encryption is unavailable.
+    if (error instanceof MarketingSecretError) return secureStorageUnavailable();
+    throw error;
+  }
+  const hasKey = "accessToken" in keyPatch ? Boolean(keyPatch.accessToken) : Boolean(existing?.accessToken);
+
   const data = {
     category: "CUSTOM",
     platform: "CUSTOM",
@@ -86,8 +106,8 @@ export async function POST(request: NextRequest) {
     businessId: d.baseUrl || null,
     managerAccountId: d.assistantId || null,
     defaultCurrency: d.dailyBudgetLimit || null,
-    accessToken: d.keyValue && d.keyValue.trim().length > 0 ? d.keyValue.trim() : existing?.accessToken ?? null,
-    status: d.provider && d.model && (d.keyValue || existing?.accessToken) ? "ACTIVE" : "MISSING_CONFIG",
+    ...keyPatch,
+    status: d.provider && d.model && hasKey ? "ACTIVE" : "MISSING_CONFIG",
     enabled: d.enabled ?? true,
     supportedLocales: [],
     supportedCountries: [],
@@ -109,5 +129,5 @@ export async function POST(request: NextRequest) {
     stream: "TEAM",
   });
 
-  return jsonNoStore({ ok: true, settings: { id: saved.id, provider: saved.accountName, model: saved.accountId, keyPreview: maskSecret(saved.accessToken), hasKey: Boolean(saved.accessToken), baseUrl: saved.businessId, assistantId: saved.managerAccountId, dailyBudgetLimit: saved.defaultCurrency, enabled: saved.enabled, status: saved.status } });
+  return jsonNoStore({ ok: true, settings: { id: saved.id, provider: saved.accountName, model: saved.accountId, keyPreview: keyPreviewFor(saved.accessToken), hasKey: Boolean(saved.accessToken), baseUrl: saved.businessId, assistantId: saved.managerAccountId, dailyBudgetLimit: saved.defaultCurrency, enabled: saved.enabled, status: saved.status } });
 }

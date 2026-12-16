@@ -35,7 +35,9 @@ export const PAID_CONTRIBUTING_FILTER: Prisma.DonationWhereInput = {
 export function donationStatusWhere(status: string | null | undefined): Prisma.DonationWhereInput | null {
   if (status === "RESOLVED") return { OR: [PAID_DONATION_FILTER, { status: "FAILED" }] };
   if (status === "PAID") return PAID_DONATION_FILTER;
-  if (status === "PENDING") return { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] };
+  if (status === "PENDING") {
+    return { OR: [{ status: "PENDING" }, { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] }] };
+  }
   if (status === "FAILED") return { status: "FAILED" };
   return null;
 }

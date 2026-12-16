@@ -18,6 +18,19 @@ import { Loader2, Mail, MessageCircle, Send } from "lucide-react";
 import { LOCALE_OPTIONS, isValidLocale, type SupportedLocale } from "@/lib/locales";
 
 const LOCALE_AUTO = "__auto__";
+/** Above this audience size the admin must type the recipient count before a bulk send. */
+const BULK_TYPED_CONFIRM_THRESHOLD = 100;
+
+function describeFilters(filters: Extract<SendTarget, { kind: "filtered" }>["filters"]): string {
+  const parts: string[] = [];
+  if (filters.search) parts.push(`بحث: ${filters.search}`);
+  if (filters.preferredLang) parts.push(`لغة: ${filters.preferredLang}`);
+  if (filters.badgeId) parts.push(`شارة: ${filters.badgeId}`);
+  if (filters.gender) parts.push(`الجنس: ${filters.gender}`);
+  if (filters.minAge !== undefined) parts.push(`العمر من ${filters.minAge}`);
+  if (filters.maxAge !== undefined) parts.push(`العمر حتى ${filters.maxAge}`);
+  return parts.length ? parts.join("، ") : "بدون فلاتر (كل المتبرعين)";
+}
 
 export type SendTarget =
   | { kind: "user"; userId: string }
@@ -73,6 +86,8 @@ function EmailTemplateDialog({ open, onOpenChange, channel, target }: Props) {
   const [previewBody, setPreviewBody] = React.useState("");
   const [sending, setSending] = React.useState(false);
   const [recipientCount, setRecipientCount] = React.useState<number | null>(null);
+  const [confirmingBulk, setConfirmingBulk] = React.useState(false);
+  const [typedCount, setTypedCount] = React.useState("");
 
   const apiBase = channel === "email" ? "/api/templates/email" : "/api/templates/whatsapp";
   const channelLabelAr = channel === "email" ? "بريد إلكتروني" : "واتساب";
@@ -85,6 +100,8 @@ function EmailTemplateDialog({ open, onOpenChange, channel, target }: Props) {
     setPreviewHtml("");
     setPreviewBody("");
     setRecipientCount(null);
+    setConfirmingBulk(false);
+    setTypedCount("");
 
     setTemplatesLoading(true);
     axios
@@ -168,6 +185,8 @@ function EmailTemplateDialog({ open, onOpenChange, channel, target }: Props) {
       // Defensive: a legacy/disabled route returns 410 with an Arabic message + redirect target.
       if (axios.isAxiosError(err) && err.response?.status === 410) {
         toast.error(err.response.data?.messageAr || "تم نقل الإرسال إلى مركز التواصل.");
+      } else if (axios.isAxiosError(err) && err.response?.data?.code === "BULK_LIMIT_EXCEEDED") {
+        toast.error(err.response.data.messageAr || "تجاوز عدد المستلمين الحد المسموح في الإرسال الواحد.");
       } else {
         toast.error("فشل الإرسال");
       }
@@ -291,6 +310,56 @@ function EmailTemplateDialog({ open, onOpenChange, channel, target }: Props) {
             )}
           </div>
 
+          {confirmingBulk && target.kind === "filtered" && recipientCount != null && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 space-y-3 text-sm">
+              <p className="font-semibold text-rose-900">تأكيد الإرسال الجماعي</p>
+              <p className="text-slate-700">
+                سيتم إرسال «{templates.find((t) => t.id === selectedTemplateId)?.name ?? "القالب"}» إلى{" "}
+                <b className="tabular-nums">{recipientCount}</b> متبرع.
+                <br />
+                <span className="text-xs text-slate-600">الفلاتر: {describeFilters(target.filters)}</span>
+              </p>
+              {recipientCount > BULK_TYPED_CONFIRM_THRESHOLD && (
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-slate-700">
+                    للتأكيد، اكتب عدد المستلمين (<span dir="ltr">{recipientCount}</span>):
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={typedCount}
+                    onChange={(e) => setTypedCount(e.target.value)}
+                    placeholder={String(recipientCount)}
+                    disabled={sending}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-right"
+                  />
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setConfirmingBulk(false);
+                    setTypedCount("");
+                  }}
+                  disabled={sending}
+                >
+                  رجوع
+                </Button>
+                <Button
+                  onClick={send}
+                  disabled={
+                    sending ||
+                    (recipientCount > BULK_TYPED_CONFIRM_THRESHOLD && typedCount.trim() !== String(recipientCount))
+                  }
+                  className="bg-rose-600 hover:bg-rose-700"
+                >
+                  تأكيد الإرسال إلى {recipientCount}
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sending}>
               إلغاء
@@ -306,8 +375,12 @@ function EmailTemplateDialog({ open, onOpenChange, channel, target }: Props) {
               </Button>
             ) : (
               <Button
-                onClick={send}
-                disabled={sending || !selectedTemplateId || (target.kind === "filtered" && recipientCount === 0)}
+                onClick={target.kind === "filtered" ? () => setConfirmingBulk(true) : send}
+                disabled={
+                  sending ||
+                  !selectedTemplateId ||
+                  (target.kind === "filtered" && (recipientCount == null || recipientCount === 0 || confirmingBulk))
+                }
                 className="bg-brand hover:bg-brand/90"
               >
                 {sending ? (

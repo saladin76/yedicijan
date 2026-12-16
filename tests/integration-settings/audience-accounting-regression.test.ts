@@ -43,9 +43,11 @@ for (const channel of ["WHATSAPP", "EMAIL", "SMS"] as const) {
       assert.equal(recipientExclusionReason(contact, channel, { consentSource: "meta-whatsapp-inbound-opt-out" }), "DO_NOT_CONTACT");
       assert.equal(recipientExclusionReason(contact, channel, { ...allowed, consentSource: "meta-whatsapp-131050-stop" }), "DO_NOT_CONTACT");
     } else if (channel === "EMAIL") {
-      assert.equal(recipientExclusionReason(contact, channel, null), null);
-      assert.equal(recipientExclusionReason(contact, channel, {}), null);
-      assert.equal(recipientExclusionReason(contact, channel, { emailOptIn: false }), null);
+      // Campaign email needs an explicit emailOptIn === true on an existing profile; absence is not consent.
+      assert.equal(recipientExclusionReason(contact, channel, null), "NEEDS_CONSENT_REVIEW");
+      assert.equal(recipientExclusionReason(contact, channel, {}), "EMAIL_OPT_IN_REQUIRED");
+      assert.equal(recipientExclusionReason(contact, channel, { emailOptIn: false }), "EMAIL_OPT_IN_REQUIRED");
+      assert.equal(recipientExclusionReason(contact, channel, { emailOptIn: true }), null);
       assert.equal(recipientExclusionReason(contact, channel, { consentSource: "elastic-email:unsubscribe" }), "DO_NOT_CONTACT");
     } else {
       assert.equal(recipientExclusionReason(contact, channel, null), "NEEDS_CONSENT_REVIEW");
@@ -162,13 +164,15 @@ test("preview keeps WhatsApp opt-out separate from email/SMS preferences", { ski
   assert.equal(recipientExclusionReason(legacyOptedOut, "EMAIL", previewConsentForLegacyDonor(legacyOptedOut, "EMAIL", null)), null);
   assert.equal(recipientExclusionReason(legacy, "EMAIL", previewConsentForLegacyDonor(legacy, "EMAIL", { doNotContact: true, emailOptIn: true })), "DO_NOT_CONTACT");
 });
-test("legacy email/SMS previews account for the whole matching audience instead of discarding non-profile donors", async () => {
+test("legacy email previews count the whole matching audience; donors without an explicit email opt-in need review", async () => {
   const outcome = await summarizeCampaignAudience(rows([
     row(1, { communicationProfile: null, emailNotifications: true }),
     row(2, { communicationProfile: null, emailNotifications: false }),
     row(3, { communicationProfile: allowed }),
   ]), "EMAIL");
   assert.equal(outcome.matched, 3);
-  assert.equal(outcome.eligible, 3);
-  assert.equal(outcome.needsReview, 0);
+  // Legacy preview: emailNotifications true is treated as implicit opt-in (owner decision pending); the
+  // donor with emailNotifications false and no profile needs review.
+  assert.equal(outcome.eligible, 2);
+  assert.equal(outcome.needsReview, 1);
 });

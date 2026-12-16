@@ -1,5 +1,5 @@
 import { auditActorFromDashboardSession } from "@/lib/audit-log";
-import { ARCHIVE_CLIENT_CHUNK_MAX_BYTES } from "@/lib/archive/uploaded-files";
+import { ARCHIVE_CLIENT_CHUNK_MAX_BYTES, archiveContentMatches } from "@/lib/archive/uploaded-files";
 import { prisma } from "@/lib/prisma";
 import { jsonNoStore, requireArchiveActionAccess } from "../../../_auth";
 
@@ -14,7 +14,7 @@ export async function POST(request: Request, context: Params) {
   if (!session?.user) return jsonNoStore({ ok: false, error: "Unauthorized" }, { status: 401 });
 
   const { id } = await Promise.resolve(context.params);
-  const parent = await prisma.auditLog.findUnique({ where: { id }, select: { id: true, action: true, entityType: true } });
+  const parent = await prisma.auditLog.findUnique({ where: { id }, select: { id: true, action: true, entityType: true, metadata: true } });
   if (!parent || parent.action !== "archive.uploadedFile.create" || parent.entityType !== "ArchiveUploadedFile") {
     return jsonNoStore({ ok: false, error: "ملف الرفع غير موجود" }, { status: 404 });
   }
@@ -29,6 +29,14 @@ export async function POST(request: Request, context: Params) {
   if (!Number.isInteger(total) || total <= 0) return jsonNoStore({ ok: false, error: "عدد الأجزاء غير صحيح" }, { status: 400 });
   if (chunk.size <= 0) return jsonNoStore({ ok: false, error: "جزء الملف فارغ" }, { status: 400 });
   if (chunk.size > ARCHIVE_CLIENT_CHUNK_MAX_BYTES) return jsonNoStore({ ok: false, error: "حجم جزء الملف كبير" }, { status: 400 });
+  if (index === 0) {
+    // The first chunk carries the file's leading bytes: refuse content that does not match the extension.
+    const extension = String((parent.metadata as { extension?: unknown } | null)?.extension ?? "");
+    const head = new Uint8Array(await chunk.slice(0, 16).arrayBuffer());
+    if (!archiveContentMatches(extension, head)) {
+      return jsonNoStore({ ok: false, error: "محتوى الملف لا يطابق صيغته (PDF أو Excel). تأكد من الملف وحاول مجددًا." }, { status: 400 });
+    }
+  }
 
   const actor = auditActorFromDashboardSession(session);
   const buffer = Buffer.from(await chunk.arrayBuffer());

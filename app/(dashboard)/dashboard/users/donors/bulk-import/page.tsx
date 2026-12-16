@@ -220,12 +220,21 @@ export default function BulkDonationImportPage() {
         state.nextIndex += batch.length;
       }
       setProgress({ done: state.rows.length, total: state.rows.length, label: dt("جارٍ إنهاء الاستيراد…") });
-      const fin = await postJson<{ createdDonations: number }>(`${API}/commit`, {
-        runId: state.runId,
-        finalize: { fileHash: state.fileHash, totalRows: state.totalRows, validRows: state.validRows, createdDonors: state.totals.createdDonors, skippedRows: state.totals.skippedRows },
-      }).catch(() => null);
+      let fin: { createdDonations: number };
+      try {
+        fin = await postJson<{ createdDonations: number }>(`${API}/commit`, {
+          runId: state.runId,
+          finalize: { fileHash: state.fileHash, totalRows: state.totalRows, validRows: state.validRows, createdDonors: state.totals.createdDonors, skippedRows: state.totals.skippedRows },
+        });
+      } catch {
+        // Every row was sent but the run was not closed: this is NOT a success. Keep the run so
+        // «متابعة الاستيراد» retries the finalize; batches are idempotent, so nothing is duplicated.
+        setError(dt("تم إرسال كل الصفوف لكن تعذّر إنهاء الاستيراد ولم يُعتمد بعد. اضغط «متابعة الاستيراد» لإعادة المحاولة دون تكرار."));
+        setCanResume(true);
+        return;
+      }
       // Per-batch "existing" counts would re-count donors created by an earlier batch; the preview's figure is exact.
-      setResult({ ...state.totals, linkedExistingDonors: preview.summary.existingDonors, createdDonations: fin?.createdDonations ?? state.totals.createdDonations });
+      setResult({ ...state.totals, linkedExistingDonors: preview.summary.existingDonors, createdDonations: fin.createdDonations });
       importRef.current = null;
     } catch (e) {
       const done = state.nextIndex;
