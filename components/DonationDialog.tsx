@@ -98,6 +98,8 @@ interface DonationDialogProps {
   categoryImage?: string;
   /** Pre-fill amount (e.g. from QuickDonate) */
   initialDonationAmount?: number;
+  /** Default true: a pre-filled amount jumps past the amount step. Pass false to keep the step so the donor can change the amount. */
+  skipAmountStep?: boolean;
   /** Saved with the donation for the team (e.g. zakat country and fields). */
   note?: string;
   /** Campaign quick-pick amounts; per-currency overrides resolved with current cookie currency */
@@ -134,6 +136,7 @@ const DonationDialog = ({
   categoryName = "",
   categoryImage,
   initialDonationAmount,
+  skipAmountStep = true,
   note,
   suggestedDonations,
   suggestedTeamSupport,
@@ -501,9 +504,9 @@ const DonationDialog = ({
   useEffect(() => {
     if (isOpen && initialDonationAmount != null && initialDonationAmount > 0) {
       setDonationAmount(initialDonationAmount);
-      setCurrentStep(1); // skip first step (donation amount)
+      if (skipAmountStep) setCurrentStep(1); // skip first step (donation amount)
     }
-  }, [isOpen, initialDonationAmount]);
+  }, [isOpen, initialDonationAmount, skipAmountStep]);
 
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;

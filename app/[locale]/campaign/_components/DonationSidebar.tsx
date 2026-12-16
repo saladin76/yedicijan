@@ -164,6 +164,7 @@ const DonationSidebar = ({ campaign, isMobileSticky = false }: DonationSidebarPr
         shareLabels={campaign.shareLabels}
         authCallbackUrl={donationCallbackUrl}
         initialDonationAmount={presetAmount}
+        skipAmountStep={false}
       />
     </>
   );
