@@ -63,6 +63,8 @@ export default function BankTransfersPage() {
   const [donorLocale, setDonorLocale] = useState<DonorLocale>("ar");
   const [statementFile, setStatementFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  // The settings the current preview was read with. Import sends these, and only while they still match the form.
+  const [previewSettings, setPreviewSettings] = useState<{ file: File; bankId: string; currency: Currency; donorLocale: DonorLocale } | null>(null);
   const [excludedPreviewHashes, setExcludedPreviewHashes] = useState<Set<string>>(() => new Set());
   const [edits, setEdits] = useState<Record<string, EditState>>({});
   const [filters, setFilters] = useState<Filters>(defaultFilters);
@@ -96,10 +98,14 @@ export default function BankTransfersPage() {
   async function loadTransactions(nextFilters = filters, nextPage = page) { setTransactionsLoading(true); try { const query = buildQuery(nextFilters, nextPage); const txRes = await axios.get<{ transactions: ImportedTransaction[]; page: number; totalPages: number; total: number }>(`/api/admin/bank-transfers/transactions?${query}`); const rows = txRes.data.transactions ?? []; setTransactions(rows); setPage(txRes.data.page ?? nextPage); setTotalPages(txRes.data.totalPages ?? 1); setTotal(txRes.data.total ?? rows.length); initEdits(rows); } catch { toast.error("فشل تحميل العمليات البنكية"); } finally { setTransactionsLoading(false); } }
   async function refreshBanksOnly() { try { const res = await axios.get<{ banks: Bank[]; supportedCurrencies: Currency[] }>("/api/admin/bank-transfers/banks"); setBanks(res.data.banks ?? []); setSupportedCurrencies(res.data.supportedCurrencies ?? supportedCurrencies); } catch {} }
   async function addBank() { if (!form.nameAr.trim()) return toast.error("اسم البنك بالعربية مطلوب"); setSaving(true); try { const res = await axios.post<{ banks: Bank[]; supportedCurrencies: Currency[] }>("/api/admin/bank-transfers/banks", { ...form, nameAr: form.nameAr.trim(), nameEn: form.nameEn.trim() || null, nameTr: form.nameTr.trim() || null, accountName: form.accountName.trim() || null, ibanLast4: form.ibanLast4.trim() || null }); setBanks(res.data.banks ?? []); setSupportedCurrencies(res.data.supportedCurrencies ?? supportedCurrencies); setForm(emptyForm); toast.success("تم إضافة البنك بنجاح"); } catch { toast.error("فشل إضافة البنك"); } finally { setSaving(false); } }
-  function onFileChange(event: ChangeEvent<HTMLInputElement>) { setStatementFile(event.target.files?.[0] ?? null); setPreview(null); setExcludedPreviewHashes(new Set()); }
-  function buildFormData() { if (!statementFile || !selectedBank) return null; const fd = new FormData(); fd.append("file", statementFile); fd.append("bankId", selectedBank.id ?? selectedBank.code ?? ""); fd.append("currency", statementCurrency); fd.append("donorLocale", donorLocale); fd.append("excludedHashes", JSON.stringify([...excludedPreviewHashes])); return fd; }
-  async function parsePreview() { const fd = buildFormData(); if (!fd) return toast.error("اختر البنك والملف أولًا"); setParsing(true); try { const res = await axios.post<PreviewResponse>("/api/admin/bank-transfers/preview", fd); setPreview(res.data); setExcludedPreviewHashes(new Set()); if (res.data.warning) toast(res.data.warning); toast.success(`تمت قراءة ${res.data.rowCount} صف`); } catch (e) { toast.error(axios.isAxiosError(e) && typeof e.response?.data?.error === "string" ? e.response.data.error : "فشل قراءة الملف"); } finally { setParsing(false); } }
-  async function importStatement() { const fd = buildFormData(); if (!fd) return toast.error("اختر البنك والملف أولًا"); setImporting(true); try { const res = await axios.post<{ importedCount: number; duplicateCount: number; excludedCount?: number; warning: string | null }>("/api/admin/bank-transfers/import", fd); if (res.data.warning) toast(res.data.warning); toast.success(`تم إدخال ${res.data.importedCount} عملية للمراجعة، وتجاهل ${res.data.duplicateCount} مكررة، واستبعاد ${res.data.excludedCount ?? excludedPreviewHashes.size}`); setPreview(null); setExcludedPreviewHashes(new Set()); setStatementFile(null); await loadTransactions(filters, 1); await refreshBanksOnly(); } catch (e) { toast.error(axios.isAxiosError(e) && typeof e.response?.data?.error === "string" ? e.response.data.error : "فشل إدخال العمليات"); } finally { setImporting(false); } }
+  function clearPreview() { setPreview(null); setPreviewSettings(null); setExcludedPreviewHashes(new Set()); }
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) { setStatementFile(event.target.files?.[0] ?? null); clearPreview(); }
+  function currentPreviewSettings() { if (!statementFile || !selectedBank) return null; return { file: statementFile, bankId: selectedBank.id ?? selectedBank.code ?? "", currency: statementCurrency, donorLocale }; }
+  // True only when a preview exists and was read with exactly the settings now on the form.
+  function previewMatchesCurrent() { const cur = currentPreviewSettings(); return !!(preview && previewSettings && cur && previewSettings.file === cur.file && previewSettings.bankId === cur.bankId && previewSettings.currency === cur.currency && previewSettings.donorLocale === cur.donorLocale); }
+  function buildFormData(settings: { file: File; bankId: string; currency: Currency; donorLocale: DonorLocale }) { const fd = new FormData(); fd.append("file", settings.file); fd.append("bankId", settings.bankId); fd.append("currency", settings.currency); fd.append("donorLocale", settings.donorLocale); fd.append("excludedHashes", JSON.stringify([...excludedPreviewHashes])); return fd; }
+  async function parsePreview() { const settings = currentPreviewSettings(); if (!settings) return toast.error("اختر البنك والملف أولًا"); setParsing(true); try { const res = await axios.post<PreviewResponse>("/api/admin/bank-transfers/preview", buildFormData(settings)); setPreview(res.data); setPreviewSettings(settings); setExcludedPreviewHashes(new Set()); if (res.data.warning) toast(res.data.warning); toast.success(`تمت قراءة ${res.data.rowCount} صف`); } catch (e) { toast.error(axios.isAxiosError(e) && typeof e.response?.data?.error === "string" ? e.response.data.error : "فشل قراءة الملف"); } finally { setParsing(false); } }
+  async function importStatement() { if (!preview || !previewSettings || !previewMatchesCurrent()) return toast.error("أعد المعاينة بالبنك والعملة واللغة الحالية قبل الإدخال"); setImporting(true); try { const res = await axios.post<{ importedCount: number; duplicateCount: number; excludedCount?: number; warning: string | null }>("/api/admin/bank-transfers/import", buildFormData(previewSettings)); if (res.data.warning) toast(res.data.warning); toast.success(`تم إدخال ${res.data.importedCount} عملية للمراجعة، وتجاهل ${res.data.duplicateCount} مكررة، واستبعاد ${res.data.excludedCount ?? excludedPreviewHashes.size}`); clearPreview(); setStatementFile(null); await loadTransactions(filters, 1); await refreshBanksOnly(); } catch (e) { toast.error(axios.isAxiosError(e) && typeof e.response?.data?.error === "string" ? e.response.data.error : "فشل إدخال العمليات"); } finally { setImporting(false); } }
   function removePreviewRow(row: PreviewRow) { if (!row.transactionHash) return toast.error("لا يمكن حذف هذا الصف من الاستيراد لأنه لا يملك بصمة عملية واضحة"); setExcludedPreviewHashes((prev) => new Set([...prev, row.transactionHash!])); toast.success("تم حذف الصف من المعاينة"); }
   function setEdit(id: string, patch: Partial<EditState>) { setEdits((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } })); }
   function toggleSelected(id: string) { setSelectedIds((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
@@ -193,6 +199,7 @@ export default function BankTransfersPage() {
               <Select
                 value={selectedBankId}
                 onValueChange={(v) => {
+                  clearPreview();
                   setSelectedBankId(v);
                   const bank = activeBanks.find((b) => b.id === v || b.code === v);
                   if (bank) setStatementCurrency(bank.currency);
@@ -211,7 +218,7 @@ export default function BankTransfersPage() {
 
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-slate-600">العملة</Label>
-              <Select value={statementCurrency} onValueChange={(v) => setStatementCurrency(v)}>
+              <Select value={statementCurrency} onValueChange={(v) => { clearPreview(); setStatementCurrency(v); }}>
                 <SelectTrigger className="h-10 text-[13px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {supportedCurrencies.map((c) => <SelectItem key={c} value={c}>{currencyLabels[c] ?? c}</SelectItem>)}
@@ -221,7 +228,7 @@ export default function BankTransfersPage() {
 
             <div className="space-y-1.5">
               <Label className="text-[11px] font-semibold text-slate-600">لغة المتبرعين</Label>
-              <Select value={donorLocale} onValueChange={(v) => setDonorLocale(v)}>
+              <Select value={donorLocale} onValueChange={(v) => { clearPreview(); setDonorLocale(v); }}>
                 <SelectTrigger className="h-10 text-[13px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {Object.entries(localeLabels).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
@@ -255,7 +262,7 @@ export default function BankTransfersPage() {
               {parsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
               معاينة
             </Button>
-            <Button className="gap-2 bg-brand hover:bg-brand-dark" onClick={importStatement} disabled={importing || !statementFile}>
+            <Button className="gap-2 bg-brand hover:bg-brand-dark" onClick={importStatement} disabled={importing || !statementFile || !previewMatchesCurrent()} title={previewMatchesCurrent() ? undefined : "قم بالمعاينة بالإعدادات الحالية أولًا"}>
               {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               إدخال للمراجعة
             </Button>

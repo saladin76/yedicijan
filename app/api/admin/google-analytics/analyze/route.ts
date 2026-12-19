@@ -5,7 +5,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
 import { auditActorFromDashboardSession, queueAuditLog } from "@/lib/audit-log";
-import { getOpenAiProviderStatus } from "@/lib/ai/core/openai-provider";
+import { getOpenAiProviderStatusResolved } from "@/lib/ai/core/openai-provider";
 import { parseGa4Period } from "@/lib/marketing/ga4-period";
 import { loadGa4DashboardReport, Ga4ReportError } from "@/lib/marketing/ga4-server";
 import { analyzeGa4Report } from "@/lib/marketing/ga4-analysis";
@@ -18,8 +18,8 @@ export async function POST(request: NextRequest) {
   let period;
   try { period = parseGa4Period(body ?? {}); } catch { return NextResponse.json({ error: "GA4_PERIOD_INVALID" }, { status: 400 }); }
   const runtime = await getOpenAiRuntime();
-  // Yedicihan: the provider status reads OPENAI_API_KEY (no dashboard-stored AI key here).
-  const provider = getOpenAiProviderStatus();
+  // Resolved status: sees the key saved in the dashboard as well as OPENAI_API_KEY, matching getOpenAiRuntime.
+  const provider = await getOpenAiProviderStatusResolved();
   if (provider.mode !== "ready" || !runtime.apiKey || !provider.model) return NextResponse.json({ error: "GA4_ANALYSIS_NOT_CONFIGURED" }, { status: 503 });
   try {
     const data = await loadGa4DashboardReport(period);

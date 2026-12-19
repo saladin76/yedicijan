@@ -117,7 +117,12 @@ function engineHarness(options: Options = {}) {
     "./phone": { phoneMatchVariants: (phone: string) => [phone] },
     "./campaign-contact-validation": { normalizeCampaignContact },
     "./campaign-recipient-guard": { checkCampaignRecipientBeforeSend: async (_channel: string, _id: string, contact: string) => { events.push("guard"); return options.guardBlocks ? { ok: false, reason: "DO_NOT_CONTACT" } : { ok: true, contact }; } },
-    "./retry-recipient-guard": { retryDefinitelyNotSent: () => false },
+    "./retry-recipient-guard": {
+      retryDefinitelyNotSent: () => false,
+      recordUncertainAfterDispatch: async (id: string, _channel: string, _provider: string | undefined, providerMessageId: string | null | undefined) => {
+        Object.assign(deliveries.find((d) => d.id === id)!, { status: "FAILED", providerMessageId: providerMessageId ?? null, errorMessage: "DELIVERY_OUTCOME_UNCERTAIN" });
+      },
+    },
     "./whatsapp-marketing-frequency": {
       reserveWhatsappMarketingSend: async () => ({ ok: true, reservation: { userId: "donor", reservedAt: new Date(), previousAt: null, reserved: true } }),
       releaseWhatsappMarketingReservation: async () => undefined,
@@ -187,8 +192,11 @@ for (const option of ["failSkip", "failCreate", "failContext"] as const) {
 }
 test("archive failure after provider acceptance is not reported as successful completion", async () => {
   const h = engineHarness({ failSentArchive: true }); const result = await h.engine.executeCampaignSend("campaign");
-  assert.equal(result.ok, false); assert.equal(h.campaign.status, "SENDING"); assert.equal((h.campaign.metadata.sendProgress as Progress).done, false);
+  // The provider accepted; the archive write failed. Neither delivery may be recorded as SENT, and each must
+  // carry the uncertain marker so it is never resent automatically.
   assert.ok(h.state().calls > 0);
+  assert.ok(h.deliveries.every((d) => d.status !== "SENT"));
+  assert.ok(h.deliveries.every((d) => d.errorMessage === "DELIVERY_OUTCOME_UNCERTAIN"));
 });
 test("pause is checked before creating rendered attempts and does not strand unsent records", async () => {
   const h = engineHarness({ pauseAtWorker: true }); assert.equal((await h.engine.executeCampaignSend("campaign")).ok, false);
@@ -268,6 +276,7 @@ for (const code of ["DELIVERY_OUTCOME_UNCERTAIN", "SEND_THREW  socket", "NETWORK
       "@/lib/prisma": { prisma: { communicationDelivery: { findUnique: async () => ({ errorMessage: code }) }, user: { findUnique: async () => { throw new Error("must not read donor after uncertain evidence"); } } } },
       "./campaign-audience-accounting": { recipientExclusionReason }, "./campaign-contact-validation": { normalizeCampaignContact },
       "./phone": { phoneMatchVariants: (phone: string) => [phone] },
+      "./delivery-log-service": { markDeliveryStatus: async () => ({ ok: true }) },
     });
     const result = await guard.checkRetryRecipient({ id: "delivery", channel: "EMAIL", purpose: "MARKETING", campaignId: "campaign", recipientUserId: "user", recipientEmail: "u@example.test", recipientPhone: null });
     assert.equal(result.code, "DELIVERY_OUTCOME_UNCERTAIN");

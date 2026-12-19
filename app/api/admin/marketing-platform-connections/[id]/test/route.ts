@@ -11,7 +11,7 @@ import {
   isPlatformKey,
   type PlatformKey,
 } from "@/lib/marketing/platform-connection-requirements";
-import { redactSecretsFromMetadata } from "@/lib/marketing/secrets";
+import { readStoredSecret, redactSecretsFromMetadata } from "@/lib/marketing/secrets";
 
 interface TwilioApiSurface {
   api?: {
@@ -72,10 +72,11 @@ export async function POST(
   }
 
   // Twilio: lightweight account-record fetch.
-  if (platform === "TWILIO" && row.accountId && row.authToken) {
+  const twilioAuthToken = platform === "TWILIO" ? readStoredSecret(row.authToken) : null;
+  if (platform === "TWILIO" && row.accountId && twilioAuthToken) {
     try {
       const twilioMod = await import("twilio");
-      const client = (twilioMod.default ?? twilioMod)(row.accountId, row.authToken);
+      const client = (twilioMod.default ?? twilioMod)(row.accountId, twilioAuthToken);
       const accounts =
         (client as unknown as TwilioApiSurface).api?.v2010?.accounts;
       if (!accounts) {

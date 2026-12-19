@@ -61,7 +61,9 @@ test("callbacks: redacted logs, merged raw, 303 redirects, work finished after t
     assert.ok(src.includes("after("));
   }
   // Settlement rule unchanged: full 3D, bank approval, same amount.
-  assert.ok(ok.includes('procReturnCode === "00" &&\n        threeDStatus === "1" &&\n        amountMatches'));
+  assert.ok(ok.includes("decidePayForOkCallback({"));
+  assert.ok(ok.includes("const genuine = decision.action !== \"ignore\";"));
+  assert.ok(!ok.includes("ResponseHash did not verify; donation left unconfirmed") && !ok.includes("accepted on the request echo"));
   assert.ok(fail.includes("donation.paidAt === null"));
 });
 

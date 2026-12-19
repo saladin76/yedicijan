@@ -14,25 +14,66 @@ export type GraphOk = { ok: true; data: unknown };
  */
 export type GraphErr = { ok: false; reason: string; detail: string; retryable: boolean; status?: number };
 
+/** Ceiling for one Graph call. A stuck send must not hold the campaign send lease indefinitely. */
+export const GRAPH_REQUEST_TIMEOUT_MS = 20_000;
+
+/**
+ * A failure where the request may already have reached Meta. Timeouts, dropped connections and
+ * unreadable 2xx responses all land here: callers must treat them as "outcome unknown", not "not sent".
+ */
+function uncertainFailure(detail: string): GraphErr {
+  return { ok: false, reason: META_REASONS.REQUEST_UNCERTAIN, detail, retryable: true };
+}
+
 export async function graphFetch(config: MetaGraphConfig, path: string, init?: RequestInit): Promise<GraphOk | GraphErr> {
   const url = `https://graph.facebook.com/${config.graphVersion}/${path}`;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, GRAPH_REQUEST_TIMEOUT_MS);
+  // Honour a caller's own signal (e.g. media uploads) alongside the default ceiling.
+  const callerSignal = init?.signal ?? null;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
   try {
-    const res = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${config.accessToken}`,
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {}),
-      },
-    });
-    const body = await res.json().catch(() => null);
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        ...init,
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${config.accessToken}`,
+          "Content-Type": "application/json",
+          ...(init?.headers ?? {}),
+        },
+      });
+    } catch {
+      return uncertainFailure(timedOut ? "timeout" : "network error");
+    }
+    let body: unknown = null;
+    let bodyReadFailed = false;
+    try {
+      body = await res.json();
+    } catch {
+      bodyReadFailed = true;
+    }
     if (!res.ok) {
       const { reason, detail, retryable } = mapGraphError(res.status, body);
-      return { ok: false, reason, detail, retryable, status: res.status };
+      // 5xx and 429 differ: a 5xx can follow a processed send, so it is uncertain. A 429 is
+      // throttling that Meta rejects before processing, so it stays a clear, retryable failure.
+      const uncertain = reason === META_REASONS.REQUEST_FAILED && res.status >= 500;
+      return { ok: false, reason: uncertain ? META_REASONS.REQUEST_UNCERTAIN : reason, detail, retryable, status: res.status };
     }
+    if (bodyReadFailed) return uncertainFailure(timedOut ? "timeout" : "unreadable response");
     return { ok: true, data: body };
-  } catch {
-    return { ok: false, reason: META_REASONS.REQUEST_FAILED, detail: "network error", retryable: true };
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
   }
 }
 

@@ -16,10 +16,11 @@ export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const verdict = await verifyWebhookSignature(rawBody, req.headers.get("x-hub-signature-256"));
   if (verdict === "invalid") return NextResponse.json({ ok: false, error: "invalid signature" }, { status: 401 });
+  // Every environment requires a valid X-Hub-Signature-256. A missing app secret fails closed (503),
+  // so an unsigned request is never stored, and Meta retries once the secret is configured.
   if (verdict === "error") return NextResponse.json({ ok: false, error: "signature verification unavailable" }, { status: 503 });
-  if (verdict === "unconfigured" && process.env.NODE_ENV === "production") {
-    return NextResponse.json({ ok: false, error: "signature verification not configured" }, { status: 401 });
-  }
+  if (verdict === "unconfigured") return NextResponse.json({ ok: false, error: "signature verification not configured" }, { status: 503 });
+  if (verdict !== "valid") return NextResponse.json({ ok: false, error: "invalid signature" }, { status: 401 });
   /* 200 means "stored". Meta retries a non-2xx for up to 24 hours, which is exactly the behaviour we
      want when the archive write failed  and exactly what a blanket 200 threw away: a delivery
      receipt or a donor's reply lost to a transient database error was never sent again. A malformed

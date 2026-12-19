@@ -25,7 +25,7 @@ test("resolved dashboard donation filter contains only confirmed paid and explic
     status: "PAID", paidAt: { not: null },
   }));
   assert.equal(JSON.stringify(output.exports.donationStatusWhere("PENDING")), JSON.stringify({
-    status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }],
+    OR: [{ status: "PENDING" }, { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] }],
   }));
 });
 

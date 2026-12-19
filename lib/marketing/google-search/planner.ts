@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { NOT_SOFT_DELETED } from "@/lib/campaign/soft-delete-filter";
 import { withPlanLease } from "./lease";
 import { parseSearchPlanJson, summarizePlanningReport } from "./planning-evidence";
-import { generateOpenAiDraft, getOpenAiProviderStatus } from "@/lib/ai/core/openai-provider";
+import { generateOpenAiDraft, getOpenAiProviderStatusResolved } from "@/lib/ai/core/openai-provider";
 import { getAiContext } from "@/lib/ai/core/ai-core-service";
 import { fetchGoogleAdsReport } from "../google-ads-report";
 import { googleSearchClient, searchCredentials, type GoogleSearchClient } from "./client";
@@ -39,7 +39,7 @@ export async function searchTargeting(client: GoogleSearchClient, request: Searc
 }
 
 export async function prepareSearchPlan(request: SearchPlanRequest, createdBy: string) {
-  if ((await getOpenAiProviderStatus()).mode !== "ready") throw new Error("AI_PLANNER_NOT_READY");
+  if ((await getOpenAiProviderStatusResolved()).mode !== "ready") throw new Error("AI_PLANNER_NOT_READY");
   const connection = await prisma.marketingPlatformConnection.findFirst({ where: { id: request.connectionId, platform: "GOOGLE_ADS", enabled: true } });
   if (!connection) throw new Error("ACCOUNT_NOT_AVAILABLE");
   const credentials = searchCredentials(connection);

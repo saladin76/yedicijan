@@ -13,6 +13,17 @@ import {
   type CanonicalUser,
   type CanonicalPayment,
 } from "@/lib/tracking/canonical";
+import {
+  hashUserIdentifiers,
+  type HashedUserIdentifiers,
+} from "@/lib/tracking/pii-hash";
+import {
+  hasAnyConsent,
+  hasConsent,
+  readConsent,
+  subscribeConsent,
+} from "@/lib/tracking/consent";
+import { resolvePixelIds } from "@/lib/tracking/extra-pixels";
 
 // ─── Vercel Analytics: which canonical events to forward ──────────────────────
 // Skip page_view (Vercel's <Analytics/> handles it), scroll_depth, and
@@ -73,6 +84,8 @@ export interface TrackingConfig {
   gaMeasurementId: string | null;
   tiktokPixelId: string | null;
   xPixelId: string | null;
+  /** Additional pixels from the dashboard, enabled only. Loaded next to the legacy id of the same platform. */
+  extraPixels: { platform: string; pixelId: string }[];
 }
 
 // ─── Legacy option types (kept for backward compat) ──────────────────────────
@@ -200,6 +213,11 @@ export function useTracking(): TrackingContextValue | null {
 
 // ─── Window augmentation ──────────────────────────────────────────────────────
 
+type TtqHandle = {
+  track: (event: string, payload?: object) => void;
+  identify: (data: object) => void;
+};
+
 declare global {
   interface Window {
     fbq?: (...args: unknown[]) => void;
@@ -213,6 +231,8 @@ declare global {
       methods?: string[];
       setAndDefer?: (o: unknown, m: string) => void;
       push: (args: unknown) => void;
+      /** Per-pixel handle, used when more than one TikTok pixel is loaded on the page. */
+      instance?: (id: string) => TtqHandle;
     };
     twq?: (action: string, ...args: unknown[]) => void;
   }
@@ -271,13 +291,57 @@ function buildGa4Items(
   return [{ item_id: "donation", item_name: contentName || "Donation", price: value, quantity }];
 }
 
+// ─── Pixel id helpers ─────────────────────────────────────────────────────────
+
+/** Platforms that can carry additional pixels, named as the dashboard and the pixel scripts use them. */
+type PixelPlatform = "META" | "TIKTOK" | "X" | "GA4";
+
+/** Every id to load for a platform: the legacy id first, then the enabled additional pixels. */
+function pixelIdsFor(c: TrackingConfig | null | undefined, platform: PixelPlatform): string[] {
+  if (!c) return [];
+  const ids = resolvePixelIds(c);
+  return platform === "META" ? ids.meta : platform === "TIKTOK" ? ids.tiktok : platform === "X" ? ids.x : ids.ga4;
+}
+
+/** Only letters, digits, "_" and "-" reach an inline script. Ids are validated on save anyway. */
+function safePixelId(id: string): string {
+  return id.replace(/[^A-Za-z0-9_-]/g, "");
+}
+
+/**
+ * Handles to send a TikTok event through. With several pixels, each one gets its own handle so
+ * the event reaches all of them. With one pixel the default handle is used, as before.
+ */
+function ttqApis(ids: string[]): TtqHandle[] {
+  const ttq = typeof window !== "undefined" ? window.ttq : undefined;
+  if (!ttq || ids.length === 0) return [];
+  if (ids.length > 1 && typeof ttq.instance === "function") {
+    const instance = ttq.instance;
+    return ids.map((id) => instance(id));
+  }
+  return [ttq as unknown as TtqHandle];
+}
+
 // ─── Provider ─────────────────────────────────────────────────────────────────
+
+// Pixel scripts already injected in this page load. Re-running the injection effect after a
+// consent change must not append a second copy of a tag.
+const injectedPixels = new Set<string>();
 
 export default function TrackingPixels({ children }: { children: React.ReactNode }) {
   const configRef = useRef<TrackingConfig | null>(null);
   const [config, setConfig] = useState<TrackingConfig | null>(null);
-  // Mutable user data — updated by DonationDialog when user fills in details
+  // Mutable user data — updated by DonationDialog when user fills in details.
+  // Raw values stay here for the first-party /api/track relay only. Browser tags get hashes.
   const userDataRef = useRef<Partial<CanonicalUser>>({});
+  // SHA-256 digests of userDataRef, used for every third-party browser tag.
+  const hashedUserRef = useRef<HashedUserIdentifiers>({});
+  const hashSeqRef = useRef(0);
+  // Bumped on every consent change so the script injection effect re-evaluates.
+  const [consentVersion, setConsentVersion] = useState(0);
+
+  // ── Consent changes ─────────────────────────────────────────────────────────
+  useEffect(() => subscribeConsent(() => setConsentVersion((v) => v + 1)), []);
 
   // ── Load pixel config ───────────────────────────────────────────────────────
   // Defer the config fetch + script injection until either the user interacts with the
@@ -287,28 +351,41 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
   // (Lighthouse never interacts so it never sees them) while still firing well before
   // any real user can convert.
   //
+  // CONSENT: nothing is fetched or injected unless an explicit consent choice grants
+  // analytics or marketing (lib/tracking/consent.ts). A later grant loads immediately.
+  //
   // EXCEPTION: /success/[id] is a conversion page — we need fbq ready immediately so
   // `trackDonate` can fire the Meta "Donate" event without waiting for scroll or 6 s
   // idle. Donors often arrive there post-redirect and may close the tab quickly.
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    let fired = false;
+    let requested = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    const load = () => {
-      if (fired) return;
-      fired = true;
+    const loadWhenConsented = () => {
+      if (requested) return;
+      if (!hasAnyConsent(readConsent())) return;
+      requested = true;
       cleanup();
 
       fetch("/api/tracking/config")
         .then((r) => r.json())
         .then((data) => {
+          const extraPixels = Array.isArray(data.extraPixels)
+            ? data.extraPixels.filter(
+                (p: unknown): p is { platform: string; pixelId: string } =>
+                  typeof p === "object" && p !== null &&
+                  typeof (p as { platform?: unknown }).platform === "string" &&
+                  typeof (p as { pixelId?: unknown }).pixelId === "string"
+              )
+            : [];
           const c: TrackingConfig = {
             facebookPixelId: data.facebookPixelId || null,
             gaMeasurementId: data.gaMeasurementId || null,
             tiktokPixelId:   data.tiktokPixelId   || null,
             xPixelId:        data.xPixelId        || null,
+            extraPixels,
           };
           configRef.current = c;
           setConfig(c);
@@ -318,36 +395,49 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
 
     const cleanup = () => {
       if (timeoutId !== null) clearTimeout(timeoutId);
-      window.removeEventListener("scroll", load);
-      window.removeEventListener("pointerdown", load);
-      window.removeEventListener("keydown", load);
-      window.removeEventListener("touchstart", load);
+      window.removeEventListener("scroll", loadWhenConsented);
+      window.removeEventListener("pointerdown", loadWhenConsented);
+      window.removeEventListener("keydown", loadWhenConsented);
+      window.removeEventListener("touchstart", loadWhenConsented);
     };
+
+    // A consent grant after the first interaction still starts loading.
+    const unsubscribe = subscribeConsent(loadWhenConsented);
 
     // Fire-now path for conversion pages. The match is locale-agnostic — any
     // pathname segment "/success/<id>" qualifies.
     const isConversionPage = /\/success\/[^/]+/.test(window.location.pathname);
     if (isConversionPage) {
-      load();
-      return cleanup;
+      loadWhenConsented();
+      return () => {
+        cleanup();
+        unsubscribe();
+      };
     }
 
-    timeoutId = setTimeout(load, 6000);
-    window.addEventListener("scroll", load, { passive: true, once: true });
-    window.addEventListener("pointerdown", load, { once: true });
-    window.addEventListener("keydown", load, { once: true });
-    window.addEventListener("touchstart", load, { passive: true, once: true });
+    timeoutId = setTimeout(loadWhenConsented, 6000);
+    window.addEventListener("scroll", loadWhenConsented, { passive: true, once: true });
+    window.addEventListener("pointerdown", loadWhenConsented, { once: true });
+    window.addEventListener("keydown", loadWhenConsented, { once: true });
+    window.addEventListener("touchstart", loadWhenConsented, { passive: true, once: true });
 
-    return cleanup;
+    return () => {
+      cleanup();
+      unsubscribe();
+    };
   }, []);
 
-  // ── Inject pixel scripts once config is ready ────────────────────────────────
+  // ── Inject pixel scripts once config is ready and the matching consent exists ─
+  // Meta and X and TikTok need "marketing"; GA4 needs "analytics". Scripts are never
+  // removed on revocation; sendCanonical and trackDonate stop calling them instead.
   useEffect(() => {
     if (!config) return;
+    const consent = readConsent();
 
-    // Facebook Pixel (Meta)
-    if (config.facebookPixelId) {
-      const id = config.facebookPixelId;
+    // Facebook Pixel (Meta). One bootstrap, then one init per id. fbq sends each event to every initialised id.
+    const metaIds = pixelIdsFor(config, "META");
+    if (metaIds.length && hasConsent(consent, "marketing") && !injectedPixels.has("meta")) {
+      injectedPixels.add("meta");
       (function (_f: unknown, b: Window, e: string, v: string) {
         if (b.fbq) return;
         interface FbqFn {
@@ -373,13 +463,21 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
         const s = document.getElementsByTagName(e)[0];
         s?.parentNode?.insertBefore(t, s);
       })(undefined, window, "script", "https://connect.facebook.net/en_US/fbevents.js");
-      window.fbq?.("init", id);
-      window.fbq?.("track", "PageView");
+    }
+    if (window.fbq && metaIds.length && hasConsent(consent, "marketing")) {
+      const freshMeta = metaIds.filter((id) => !injectedPixels.has(`meta:${id}`));
+      for (const id of freshMeta) {
+        injectedPixels.add(`meta:${id}`);
+        window.fbq("init", id);
+      }
+      if (freshMeta.length) window.fbq("track", "PageView");
     }
 
-    // Google Analytics 4
-    if (config.gaMeasurementId) {
-      const id = config.gaMeasurementId;
+    // Google Analytics 4. GA4 ids need analytics consent. The primary id and every extra GA4 id
+    // are configured on the same gtag.js loader.
+    const ga4Ids = hasConsent(consent, "analytics") ? pixelIdsFor(config, "GA4") : [];
+    if (ga4Ids.length && !injectedPixels.has("gtag")) {
+      injectedPixels.add("gtag");
       window.dataLayer = window.dataLayer || [];
       function gtag(..._args: unknown[]) {
         // eslint-disable-next-line prefer-rest-params
@@ -387,15 +485,22 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
       }
       (window as unknown as { gtag: (...a: unknown[]) => void }).gtag = gtag;
       gtag("js", new Date());
-      gtag("config", id, { send_page_view: true });
-      loadScript(`https://www.googletagmanager.com/gtag/js?id=${id}`).catch(() => {});
+      loadScript(`https://www.googletagmanager.com/gtag/js?id=${ga4Ids[0]}`).catch(() => {});
     }
-
+    if (window.gtag) {
+      for (const id of ga4Ids) {
+        if (injectedPixels.has(`ga4:${id}`)) continue;
+        injectedPixels.add(`ga4:${id}`);
+        window.gtag("config", id, { send_page_view: true });
+      }
+    }
     // TikTok Pixel
-    if (config.tiktokPixelId) {
-      const id = config.tiktokPixelId;
+    const tiktokIds = hasConsent(consent, "marketing") ? pixelIdsFor(config, "TIKTOK") : [];
+    if (tiktokIds.length && !injectedPixels.has("tiktok")) {
+      injectedPixels.add("tiktok");
       const script = document.createElement("script");
       script.type = "text/javascript";
+      const loads = tiktokIds.map((id) => `ttq.load("${safePixelId(id)}");`).join("");
       script.innerHTML = `
         !function(w,d,t){
           w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];
@@ -403,24 +508,25 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
           ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};
           for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);
           ttq.load=function(e){var n=d.createElement("script");n.type="text/javascript",n.async=!0,n.src="https://analytics.tiktok.com/i18n/pixel/events.js?sdkid="+e+"&lib="+t;(d.getElementsByTagName("script")[0]||d.head).parentNode.insertBefore(n,d.getElementsByTagName("script")[0]||d.head);ttq._i=ttq._i||{},ttq._i[e]=[],ttq._t=ttq._t||{},ttq._t[e]=+new Date};
-          ttq.load("${id.replace(/"/g, '\\"')}");ttq.page();
+          ${loads}ttq.page();
         }(window,document,"ttq");
       `;
       document.head.appendChild(script);
     }
 
     // X (Twitter) Pixel
-    if (config.xPixelId) {
-      const id = config.xPixelId;
+    const xIds = hasConsent(consent, "marketing") ? pixelIdsFor(config, "X") : [];
+    if (xIds.length && !injectedPixels.has("x")) {
+      injectedPixels.add("x");
       const script = document.createElement("script");
       script.type = "text/javascript";
       script.innerHTML = `
         !function(e,t,n,s,u,a){e.twq||(s=e.twq=function(){s.exe?s.exe.apply(s,arguments):s.queue.push(arguments);},s.version="1.1",s.queue=[],u=t.createElement(n),u.async=!0,u.src="https://static.ads-twitter.com/uwt.js",a=t.getElementsByTagName(n)[0],a.parentNode.insertBefore(u,a))}(window,document,"script");
-        twq("config","${id.replace(/"/g, '\\"')}");
+        ${xIds.map((id) => `twq("config","${safePixelId(id)}");`).join("")}
       `;
       document.head.appendChild(script);
     }
-  }, [config]);
+  }, [config, consentVersion]);
 
   // ── Scroll depth tracking (25 / 50 / 75 / 100 %) ─────────────────────────────
   useEffect(() => {
@@ -506,6 +612,10 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
           return;
         }
       }
+      // No explicit consent for analytics or marketing: nothing is sent anywhere, including
+      // the first-party /api/track relay.
+      const consent = readConsent();
+      if (!hasAnyConsent(consent)) return;
       const ids = captureClickIds();
       const event: CanonicalEvent = {
         event_time: Math.floor(Date.now() / 1000),
@@ -533,10 +643,13 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
       };
 
       const c = configRef.current;
+      const marketingOk = hasConsent(consent, "marketing");
+      const analyticsOk = hasConsent(consent, "analytics");
 
       // ── Meta Pixel (browser) ──────────────────────────────────────────────
       const metaEventName = META_EVENT_MAP[event.event];
-      if (c?.facebookPixelId && window.fbq && metaEventName) {
+      const metaIds = pixelIdsFor(c, "META");
+      if (marketingOk && metaIds.length && window.fbq && metaEventName) {
         const d = event.donation ?? {};
         const p = event.payment  ?? {};
         const fbData: Record<string, unknown> = {};
@@ -568,21 +681,24 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
 
       // ── TikTok Pixel (browser) ────────────────────────────────────────────
       const tiktokEventName = TIKTOK_EVENT_MAP[event.event];
-      if (c?.tiktokPixelId && window.ttq && tiktokEventName) {
+      const tiktokIds = pixelIdsFor(c, "TIKTOK");
+      if (marketingOk && tiktokIds.length && window.ttq && tiktokEventName) {
         const d = event.donation ?? {};
-        window.ttq.track(tiktokEventName, {
+        const ttqPayload = {
           value:        d.amount ?? d.amount_usd,
           currency:     d.currency,
           content_id:   event.items?.[0]?.item_id ?? d.cause_id,
           content_name: d.cause_name,
           content_type: "product",
           event_id:     event.event_id,  // TikTok dedup key
-        });
+        };
+        for (const api of ttqApis(tiktokIds)) api.track(tiktokEventName, ttqPayload);
       }
 
       // ── GA4 ───────────────────────────────────────────────────────────────
       const ga4EventName = GA4_EVENT_MAP[event.event];
-      if (c?.gaMeasurementId && window.gtag && ga4EventName) {
+      const ga4Ids = pixelIdsFor(c, "GA4");
+      if (analyticsOk && ga4Ids.length && window.gtag && ga4EventName) {
         const d  = event.donation ?? {};
         const p  = event.payment  ?? {};
         const u  = event.user     ?? {};
@@ -599,36 +715,35 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
             quantity:      i.quantity ?? 1,
           }));
         }
-        // User / customer info — for GTM enhanced matching and Meta CAPI via GTM
-        if (u.email)            ga4.email            = u.email;
-        if (u.phone)            ga4.phone            = u.phone;
-        if (u.first_name)       ga4.first_name       = u.first_name;
-        if (u.last_name)        ga4.last_name        = u.last_name;
-        if (u.gender)           ga4.gender           = u.gender;
-        if (u.date_of_birth)    ga4.date_of_birth    = u.date_of_birth;
-        if (u.city)             ga4.city             = u.city;
-        if (u.state)            ga4.state            = u.state;
-        if (u.zip)              ga4.zip              = u.zip;
+        // User identifiers: SHA-256 digests only. Raw email, phone, names, date of birth and
+        // address never reach GA4. The digests come from hashedUserRef (see setUserData).
+        const h = hashedUserRef.current;
+        if (h.email)            ga4.email_sha256     = h.email;
+        if (h.phone)            ga4.phone_sha256     = h.phone;
+        if (h.external_id)      ga4.external_id_sha256 = h.external_id;
         if (u.country_code)     ga4.country          = u.country_code;
-        if (u.external_id)      ga4.external_id      = u.external_id;
         if (u.fbp)              ga4.fbp              = u.fbp;
         if (u.fbc)              ga4.fbc              = u.fbc;
         if (u.user_agent)       ga4.user_agent       = u.user_agent;
         if (event.custom) Object.assign(ga4, event.custom);
-        window.gtag("event", ga4EventName, ga4);
+        // One call per GA4 property, so each stream receives the event exactly once.
+        for (const id of ga4Ids) window.gtag("event", ga4EventName, { ...ga4, send_to: id });
       }
 
       // ── X (Twitter) ───────────────────────────────────────────────────────
-      if (c?.xPixelId && window.twq) {
+      const xIds = pixelIdsFor(c, "X");
+      if (marketingOk && xIds.length && window.twq) {
         const d = event.donation ?? {};
-        window.twq("event", c.xPixelId, {
-          tw_sale_amount:    d.amount ?? d.amount_usd,
-          tw_order_quantity: event.items?.reduce((s, i) => s + (i.quantity ?? 1), 0) ?? 1,
-        });
+        for (const id of xIds) {
+          window.twq("event", id, {
+            tw_sale_amount:    d.amount ?? d.amount_usd,
+            tw_order_quantity: event.items?.reduce((s, i) => s + (i.quantity ?? 1), 0) ?? 1,
+          });
+        }
       }
 
       // ── Vercel Analytics (custom events) ─────────────────────────────────
-      if (VERCEL_FORWARDED_EVENTS.has(event.event)) {
+      if (analyticsOk && VERCEL_FORWARDED_EVENTS.has(event.event)) {
         try { vercelTrack(event.event, toVercelProps(event)); } catch { /* never block */ }
       }
 
@@ -648,15 +763,26 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
 
   const setUserData = useCallback((user: Partial<CanonicalUser>) => {
     userDataRef.current = { ...userDataRef.current, ...user };
-    // Also identify in TikTok Pixel
-    if (configRef.current?.tiktokPixelId && window.ttq?.identify) {
-      const u = userDataRef.current;
-      window.ttq.identify({
-        external_id: u.external_id,
-        email:       u.email,
-        phone_number: u.phone,
-      });
-    }
+    const seq = ++hashSeqRef.current;
+    const u = userDataRef.current;
+    // Hash first; only digests are handed to any browser tag. A stale hash result (a newer
+    // setUserData call has started) is dropped.
+    void hashUserIdentifiers({ email: u.email, phone: u.phone, external_id: u.external_id }).then((hashed) => {
+      if (seq !== hashSeqRef.current) return;
+      hashedUserRef.current = hashed;
+      // Also identify in TikTok Pixel, with hashed values only
+      const tiktokIds = pixelIdsFor(configRef.current, "TIKTOK");
+      if (tiktokIds.length && window.ttq?.identify && hasConsent(readConsent(), "marketing")) {
+        if (hashed.email || hashed.phone || hashed.external_id) {
+          const identity = {
+            external_id:  hashed.external_id,
+            email:        hashed.email,
+            phone_number: hashed.phone,
+          };
+          for (const api of ttqApis(tiktokIds)) api.identify(identity);
+        }
+      }
+    });
   }, []);
 
   const trackPageView = useCallback((pagePath?: string, pageTitle?: string) => {
@@ -825,6 +951,9 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
    */
   const trackDonate = useCallback((options: TrackDonateSuccessOptions) => {
     if (typeof window === "undefined") return;
+    // Meta Donate is a marketing-pixel fire: no marketing consent, no browser fire.
+    // The server CAPI fire from the payment flow is not affected by this check.
+    if (!hasConsent(readConsent(), "marketing")) return;
 
     const eventId = metaDonationEventId(options.donationId, "success");
 
@@ -876,7 +1005,7 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
     const tryFire = (): boolean => {
       const fbq = window.fbq;
       if (!fbq) return false;
-      if (!configRef.current?.facebookPixelId) return false;
+      if (!pixelIdsFor(configRef.current, "META").length) return false;
       fbq("track", "Donate", data, { eventID: eventId });
       return true;
     };
@@ -894,7 +1023,7 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
           console.warn("[Donate] fbq never became ready; CAPI fire is the only signal", {
             eventId,
             hasFbq: !!window.fbq,
-            hasPixelId: !!configRef.current?.facebookPixelId,
+            hasPixelId: pixelIdsFor(configRef.current, "META").length > 0,
           });
         }
       }
@@ -908,8 +1037,9 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
       custom:   { custom_event_name: customEventName, ...data },
     });
     // Also fire as a custom GA4 event
-    if (configRef.current?.gaMeasurementId && window.gtag) {
-      window.gtag("event", customEventName, data ?? {});
+    const ga4Ids = pixelIdsFor(configRef.current, "GA4");
+    if (ga4Ids.length && window.gtag && hasConsent(readConsent(), "analytics")) {
+      for (const id of ga4Ids) window.gtag("event", customEventName, { ...(data ?? {}), send_to: id });
     }
   }, [sendCanonical]);
 

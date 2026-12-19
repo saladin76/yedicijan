@@ -1,8 +1,9 @@
-"use client";
-
+// Server component on purpose: the legacy-HTML branch is sanitized on the
+// server (lib/security/sanitize-html) before it is sent to the browser.
 import React from "react";
 import WysiwygEditor from "../../_components/wysiwyg/wysiwyg-editor";
 import { defaultEditorContent } from "../../_components/wysiwyg/default-content";
+import { sanitizeRichHtml } from "@/lib/security/sanitize-html";
 
 interface BlogPostContentProps {
   content: string | null | undefined;
@@ -38,7 +39,7 @@ export default function BlogPostContent({ content }: BlogPostContentProps) {
   return (
     <div
       className="prose max-w-none"
-      dangerouslySetInnerHTML={{ __html: content }}
+      dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(content) }}
     />
   );
 }

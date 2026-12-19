@@ -4,6 +4,7 @@ import { dt } from "@/lib/dashboard/i18n";
 import { InboxAttachments, type InboxAttachment } from "../../inbox/_components/InboxAttachments";
 import { InboxMedia } from "../../inbox/_components/InboxMedia";
 import { inboxAlertsEnabled, notificationPermission, requestNotificationPermission, setInboxAlertsEnabled } from "@/lib/communication/inbox-alerts";
+import { whatsappRichText } from "@/lib/communication/whatsapp-rich-text";
 
 type QuickReply = { id: string; language: string; title: string; body: string };
 type SendableTemplate = { id: string; name: string; language: string; preview: string };
@@ -48,6 +49,18 @@ function Ticks({ status }: { status: string | null }) {
   if (s === "READ" || s === "REPLIED") return <span className="text-sky-500" title={dt("قُرئت")}>✓✓</span>;
   if (s === "DELIVERED") return <span className="text-slate-400" title={dt("وصلت")}>✓✓</span>;
   return <span className="text-slate-400" title={dt("أُرسلت")}>✓</span>;
+}
+
+/** Message text as the donor sees it in WhatsApp: bold, italic, strike, and links that open. */
+function RichText({ text }: { text: string }) {
+  return (
+    <p className="whitespace-pre-wrap break-words" dir="auto" data-rich-text>
+      {whatsappRichText(text).map((part, i) => part.href
+        ? <a key={i} href={part.href} target="_blank" rel="noopener noreferrer" dir="ltr" className="break-all text-sky-700 underline">{part.text}</a>
+        : part.bold ? <b key={i}>{part.text}</b> : part.italic ? <i key={i}>{part.text}</i> : part.strike ? <s key={i}>{part.text}</s>
+        : part.mono ? <code key={i} className="rounded bg-black/5 px-1 font-mono text-[0.9em]">{part.text}</code> : <span key={i}>{part.text}</span>)}
+    </p>
+  );
 }
 
 export function ConversationsWorkspace({ currentUserId }: { currentUserId: string | null }) {
@@ -289,7 +302,7 @@ export function ConversationsWorkspace({ currentUserId }: { currentUserId: strin
                     <div className={`flex ${m.kind === "inbound" ? "justify-start" : "justify-end"}`}>
                       <div className={`max-w-[75%] rounded-lg px-3 py-1.5 text-sm shadow-sm ${m.kind === "inbound" ? "rounded-tr-none bg-white" : "rounded-tl-none bg-[#d9fdd3]"}`}>
                         {m.media ? <InboxMedia conversationId={active.id} itemId={m.id} media={m.media} /> : null}
-                        {m.text ? <p className="whitespace-pre-wrap break-words" dir="auto">{m.text}</p> : null}
+                        {m.text ? <RichText text={m.text} /> : null}
                         <span className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-slate-500">
                           {d ? d.toLocaleTimeString("ar-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) : ""}{m.kind === "outbound" ? <Ticks status={best.get(m.id) ?? m.status} /> : null}
                         </span>

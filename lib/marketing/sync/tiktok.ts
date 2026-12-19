@@ -4,11 +4,12 @@
  */
 import type { SyncClient } from "./types";
 import { missingConfigResult, notImplementedResult } from "./types";
+import { readStoredSecret } from "../secrets";
 
 export const syncTikTok: SyncClient = async ({ connection }) => {
   const missing: string[] = [];
   if (!connection.advertiserId) missing.push("advertiserId");
-  if (!connection.accessToken) missing.push("accessToken");
+  if (!readStoredSecret(connection.accessToken)) missing.push("accessToken");
   if (!connection.pixelId) missing.push("pixelId");
   if (missing.length > 0) {
     return missingConfigResult(

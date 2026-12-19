@@ -1,6 +1,7 @@
 import { createHmac } from "crypto";
 import type { SyncAdGroupSnapshot, SyncAdSnapshot, SyncCampaignSnapshot, SyncClient, SyncClientResult } from "./types";
 import { missingConfigResult } from "./types";
+import { readStoredSecret } from "../secrets";
 
 const GRAPH_VERSION = "v21.0";
 const BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
@@ -113,13 +114,15 @@ function toAd(row: MetaInsightRow): SyncAdSnapshot | null {
 
 export const syncMeta: SyncClient = async ({ connection, dateFrom, dateTo }): Promise<SyncClientResult> => {
   const missing: string[] = [];
+  const storedToken = readStoredSecret(connection.accessToken);
+  const appSecret = readStoredSecret(connection.appSecret);
   if (!connection.accountId) missing.push("accountId");
-  if (!connection.accessToken) missing.push("accessToken");
+  if (!storedToken) missing.push("accessToken");
   if (missing.length > 0) return missingConfigResult(missing, "ناقص بيانات Meta — أكمل Ad Account ID و Access Token.");
   try {
     const account = cleanAccountId(connection.accountId!);
-    const token = connection.accessToken!;
-    const proof = proofForServerCalls(token, connection.appSecret);
+    const token = storedToken!;
+    const proof = proofForServerCalls(token, appSecret);
     const campaignRows = await graphGetAll(`${account}/insights`, token, proof, baseParams(dateFrom, dateTo, "campaign", true));
     const adsetRows = await graphGetAll(`${account}/insights`, token, proof, baseParams(dateFrom, dateTo, "adset", false));
     const adRows = await graphGetAll(`${account}/insights`, token, proof, baseParams(dateFrom, dateTo, "ad", false));

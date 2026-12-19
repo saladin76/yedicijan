@@ -13,7 +13,14 @@ import { prisma } from "@/lib/prisma";
 // get the signal on bank rejects.
 import { sendDonationFailedConversions } from "@/lib/tracking/donation-conversion-server";
 import { dispatchDonationPaid, dispatchEvent } from "@/lib/events/dispatch";
-import { mergePayForProviderRaw, payForCallbackLocale, payForErrorMessage, redactPayForResponse, verifyPayForRequestEcho, verifyPayForResponseHash } from "@/lib/payfor";
+import {
+  decidePayForOkCallback,
+  mergePayForProviderRaw,
+  payForCallbackLocale,
+  payForErrorMessage,
+  redactPayForResponse,
+  type PayForOkDecision,
+} from "@/lib/payfor";
 
 export async function POST(req: NextRequest) {
   const origin = publicOrigin(req);
@@ -30,16 +37,15 @@ export async function POST(req: NextRequest) {
   const form = await req.formData();
   const raw = Object.fromEntries(form.entries());
 
-  // Log full bank response for debugging
+  // Log the bank response with card and secret fields redacted.
   console.log("[PayFor OK] Bank response:", JSON.stringify(redactPayForResponse(raw), null, 2));
 
   const orderId = String(raw.OrderId || raw.orderId || "");
-  const procReturnCode = String(raw.ProcReturnCode || raw.ProcReturnCode?.toString?.() || raw.procReturnCode || "");
+  const procReturnCode = String(raw.ProcReturnCode || raw.procReturnCode || "");
   const txnResult = String(raw.TxnResult || raw.txnResult || "");
   const errorMessage = payForErrorMessage(raw);
   const authCode = String(raw.AuthCode || raw.authCode || "");
   const hostRefNum = String(raw.HostRefNum || raw.hostRefNum || "");
-  const threeDStatus = String(raw["3DStatus"] ?? "");
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -52,23 +58,37 @@ export async function POST(req: NextRequest) {
       });
       if (!donation) return { ok: false as const, reason: "not_found" as const };
 
-      // Idempotency: if already confirmed by a prior callback, just redirect to success
+      // Idempotency: a donation that is already settled is never changed again. Redirect to success.
       if (donation.paidAt !== null) return { ok: true as const };
 
-      /* Nothing changes without proof the callback is genuine and about this donation: the bank's
-         signature, or our own request signature echoed back (3D-stage failures carry only that).
-         A forged POST is ignored and the donor simply sees the failure page. */
-      const genuine = (orderId === donation.id || (!!donation.providerOrderId && orderId === donation.providerOrderId))
-        && (verifyPayForResponseHash(raw, process.env.PAYFOR_MERCHANT_PASS) || verifyPayForRequestEcho(raw, process.env.PAYFOR_MERCHANT_PASS));
+      /* Nothing changes without proof the callback is genuine and about this donation. The OrderId must link
+         to this donation, and the callback must be signed. A valid ResponseHash is required for an approval.
+         The request echo is public, so it only covers declines and 3D failures. See decidePayForOkCallback. */
+      const orderLinked = (orderId === donation.id || (!!donation.providerOrderId && orderId === donation.providerOrderId));
+      const snapshot = (donation.providerRaw as { payforRequest?: { purchAmount?: string } } | null)?.payforRequest;
+      const decision: PayForOkDecision = orderLinked
+        ? decidePayForOkCallback({
+            response: raw,
+            donationId: donation.id,
+            providerOrderId: donation.providerOrderId,
+            snapshotPurchAmount: snapshot?.purchAmount ?? null,
+            merchantPass: process.env.PAYFOR_MERCHANT_PASS,
+          })
+        : { action: "ignore", reason: "unauthenticated" };
+      const genuine = decision.action !== "ignore";
       if (!genuine) {
-        console.error("[PayFor OK] callback not authenticated; donation left unchanged", { donationId: donation.id, procReturnCode });
+        // Sanitized: no card, merchant password or raw body is logged.
+        console.error("[PayFor OK] callback not settled", {
+          donationId: donation.id,
+          reason: decision.action === "ignore" ? decision.reason : "unknown",
+          procReturnCode,
+        });
         return { ok: false as const, reason: "unverified" as const };
       }
 
-      // Basic linkage check
-      if (donation.providerOrderId && orderId && donation.providerOrderId !== orderId) {
-        await tx.donation.update({
-          where: { id: donation.id },
+      if (decision.action === "order_mismatch") {
+        await tx.donation.updateMany({
+          where: { id: donation.id, paidAt: null },
           data: {
             status: "FAILED",
             provider: "PAYFOR",
@@ -83,22 +103,9 @@ export async function POST(req: NextRequest) {
         return { ok: false as const, reason: "order_mismatch" as const };
       }
 
-      // 3D Secure is the only mode this merchant runs. A payment settles only when
-      // the bank both authenticated the cardholder in full (3DStatus 1 — 2/3/4 are
-      // "half 3D" attempts) and approved the charge (ProcReturnCode 00). A bare
-      // TxnResult "Success" is no longer enough on its own.
-      const snapshot = (donation.providerRaw as { payforRequest?: { purchAmount?: string } } | null)
-        ?.payforRequest;
-      const amountMatches =
-        !snapshot?.purchAmount ||
-        Number(raw.PurchAmount) === Number(snapshot.purchAmount);
-      const isSuccess =
-        procReturnCode === "00" &&
-        threeDStatus === "1" &&
-        amountMatches;
-      if (!isSuccess) {
-        await tx.donation.update({
-          where: { id: donation.id },
+      if (decision.action === "fail") {
+        await tx.donation.updateMany({
+          where: { id: donation.id, paidAt: null },
           data: {
             status: "FAILED",
             provider: "PAYFOR",
@@ -106,27 +113,22 @@ export async function POST(req: NextRequest) {
             providerTxnResult: txnResult || null,
             providerAuthCode: authCode || null,
             providerHostRefNum: hostRefNum || null,
-            providerErrorMessage:
-              errorMessage ||
-              (!amountMatches
-                ? `Amount mismatch (expected ${snapshot?.purchAmount}, got ${raw.PurchAmount})`
-                : threeDStatus !== "1"
-                  ? `3D Secure not completed (3DStatus ${threeDStatus || "empty"})`
-                  : "Payment failed"),
+            providerErrorMessage: errorMessage || decision.message,
             providerRaw: mergePayForProviderRaw(donation.providerRaw, raw) as Prisma.InputJsonValue,
           },
         });
         return { ok: false as const, reason: "failed" as const };
       }
 
-      /* Minber al-Aqsa treats an approval the bank did not sign (ResponseHash) as unconfirmed. Here it is
-         only recorded in the log for now: the rule is switched on once a real approval is seen to verify. */
-      if (!verifyPayForResponseHash(raw, process.env.PAYFOR_MERCHANT_PASS)) {
-        console.warn("[PayFor OK] approval accepted on the request echo; ResponseHash did not verify", { donationId: donation.id });
-      }
-
-      await tx.donation.update({
-        where: { id: donation.id },
+      // decision.action === "settle": the bank signed the approval (ResponseHash), 3DStatus is 1, TxnResult is
+      // Success, and PurchAmount equals the snapshot recorded at initiate.
+      // A FAILED row has been decided and is never settled, even by a later signed approval.
+      // A PENDING row, or a legacy row (PAID with paidAt null), is unsettled and may be settled here.
+      if (donation.status === "FAILED") return { ok: false as const, reason: "already_failed" as const };
+      // The conditional update is the only place a donation becomes PAID. A concurrent or replayed callback
+      // matches no row, so the campaign and category totals are incremented at most once.
+      const settled = await tx.donation.updateMany({
+        where: { id: donation.id, paidAt: null },
         data: {
           status: "PAID",
           paidAt: new Date(),
@@ -139,8 +141,9 @@ export async function POST(req: NextRequest) {
           providerRaw: mergePayForProviderRaw(donation.providerRaw, raw) as Prisma.InputJsonValue,
         },
       });
+      if (settled.count !== 1) return { ok: true as const };
 
-      // Apply increments only on confirmed payment
+      // Apply increments only on confirmed payment, and only for the call that performed the transition.
       for (const item of donation.items) {
         await tx.campaign.update({
           where: { id: item.campaignId },
@@ -179,4 +182,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-

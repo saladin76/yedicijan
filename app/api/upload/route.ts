@@ -9,9 +9,13 @@ import {
   auditStreamForRole,
 } from '@/lib/audit-log';
 import {
+  MEDIA_EDITOR_PERMISSION_KEYS,
+  requireAnyDashboardPermission,
+} from '@/lib/dashboard/any-permission';
+import {
   MAX_IMAGE_BYTES,
   formatBytes,
-  validateImageFile,
+  validateImageUpload,
 } from '@/lib/uploads/image-file-rules';
 
 /**
@@ -58,7 +62,7 @@ export async function POST(request: Request) {
 
     // Same rules the browser applies, re-checked here so the API can't be
     // handed something oversized by a stale tab or a direct call.
-    const rejection = validateImageFile(file);
+    const rejection = await validateImageUpload(file);
     if (rejection) {
       return NextResponse.json({ error: rejection }, { status: 400 });
     }
@@ -108,6 +112,9 @@ export async function DELETE(request: Request) {
     if (!session) {
       return NextResponse.json({ error: 'يجب تسجيل الدخول' }, { status: 401 });
     }
+    // Removing stored media is an editor action, not something any signed-in user may do.
+    const denied = requireAnyDashboardPermission(session, MEDIA_EDITOR_PERMISSION_KEYS);
+    if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
     const publicId = searchParams.get('publicId');

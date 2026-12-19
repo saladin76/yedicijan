@@ -333,5 +333,10 @@ test("primary Prisma schema validates without modification", () => {
     "validate",
     "--schema",
     "prisma/schema.prisma",
-  ], { stdio: "pipe" });
+  ], {
+    stdio: "pipe",
+    // `validate` never connects; it only needs env("DATABASE_URL") to resolve. A placeholder keeps the
+    // check independent of the developer's real .env, and the real URL never leaves the environment.
+    env: { ...process.env, DATABASE_URL: "mongodb://127.0.0.1:27017/schema_validation_only" },
+  });
 });

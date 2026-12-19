@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isWhatsappExplicitlyUnsubscribed, recipientExclusionReason, type AudienceChannel } from "./campaign-audience-accounting";
 import { normalizeCampaignContact } from "./campaign-contact-validation";
 import { phoneMatchVariants } from "./phone";
+import { markDeliveryStatus } from "./delivery-log-service";
 
 export type RetryRecipientInput = {
   id?: string;
@@ -10,6 +11,15 @@ export type RetryRecipientInput = {
 };
 export type RetryRecipientCode = "NO_RECIPIENT" | "RECIPIENT_NOT_FOUND" | "RECIPIENT_CONTACT_CHANGED" | "INVALID_CONTACT" | "RECIPIENT_CHECK_UNAVAILABLE" | "CONSENT_BLOCKED" | "DELIVERY_OUTCOME_UNCERTAIN";
 export type RetryRecipientCheck = { ok: true; contact: string } | { ok: false; code: RetryRecipientCode };
+
+/**
+ * True when a stored failure message means the provider may already have accepted the message, so an
+ * automatic resend could duplicate it. Clear failures (validation 4xx, unconfigured sender, ...) are not
+ * uncertain and stay retryable.
+ */
+export function deliveryOutcomeUncertain(errorMessage: string | null | undefined): boolean {
+  return /^(DELIVERY_OUTCOME_UNCERTAIN|SEND_THREW|NETWORK_ERROR|TIMEOUT|HTTP_5\d\d|META_WHATSAPP_REQUEST_FAILED_UNCERTAIN|META_WHATSAPP_INVALID_RESPONSE)(?:\b|:)/.test(errorMessage ?? "");
+}
 
 /** Recheck live delivery evidence, destination and preferences without writes or sends. */
 export async function checkRetryRecipient(row: RetryRecipientInput, plannedContact?: string): Promise<RetryRecipientCheck> {
@@ -21,7 +31,7 @@ export async function checkRetryRecipient(row: RetryRecipientInput, plannedConta
       if (!evidence) return { ok: false, code: "RECIPIENT_CHECK_UNAVAILABLE" };
       // A campaign executor may have lost the provider response. A FAILED row
       // alone is not evidence that nothing arrived, so do not resend it blindly.
-      if (/^(DELIVERY_OUTCOME_UNCERTAIN|SEND_THREW|NETWORK_ERROR|TIMEOUT|HTTP_5\d\d)(?:\b|:)/.test(evidence.errorMessage ?? "")) {
+      if (deliveryOutcomeUncertain(evidence.errorMessage)) {
         return { ok: false, code: "DELIVERY_OUTCOME_UNCERTAIN" };
       }
     }
@@ -70,6 +80,38 @@ export async function checkRetryRecipient(row: RetryRecipientInput, plannedConta
   } catch {
     return { ok: false, code: "RECIPIENT_CHECK_UNAVAILABLE" };
   }
+}
+
+/**
+ * The provider may already have accepted this message, so it must never be resent. Records the delivery as
+ * outcome-uncertain for reconciliation. Never throws: a throw would stop the batch cursor, and the same
+ * recipient could then be planned again. If the status write also fails, the provider id goes into a
+ * provider-event row (unique per delivery). Failing that, the reconciliation log line is the only record.
+ */
+export async function recordUncertainAfterDispatch(
+  deliveryId: string,
+  channel: string,
+  provider: string | undefined,
+  providerMessageId: string | null | undefined,
+  note?: string,
+): Promise<void> {
+  const errorMessage = note ? `DELIVERY_OUTCOME_UNCERTAIN  ${note}` : "DELIVERY_OUTCOME_UNCERTAIN";
+  const marked = await markDeliveryStatus(deliveryId, "FAILED", { providerMessageId: providerMessageId ?? null, errorMessage });
+  if (marked.ok) return;
+  await prisma.communicationProviderEvent.create({
+    data: {
+      deliveryId,
+      channel,
+      provider: provider ?? "UNKNOWN",
+      eventType: "SEND_OUTCOME_UNRECORDED",
+      providerMessageId: providerMessageId ?? null,
+      processedAt: new Date(),
+      status: "FAILED",
+      errorMessage,
+      idempotencyKey: `reconcile:${deliveryId}`,
+    },
+  }).catch((error: unknown) => console.error("[campaign-send] reconciliation row not written", error));
+  console.error("[campaign-send] RECONCILE delivery", { deliveryId, providerMessageId: providerMessageId ?? null, note: note ?? null });
 }
 
 export function retryDefinitelyNotSent(reason: string): boolean {

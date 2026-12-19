@@ -77,8 +77,24 @@ export function archiveExtension(fileName: string) {
   return fileName.split(".").pop()?.toLowerCase() || "";
 }
 
+/**
+ * Both the extension and the declared MIME type must be allowed (AND, not OR). The MIME must be the one
+ * that belongs to the extension, or the generic octet-stream some browsers send. Content is checked
+ * separately by `archiveContentMatches` against the first bytes of the file.
+ */
 export function isAllowedArchiveFile(extension: string, mimeType = "") {
-  return ARCHIVE_ALLOWED_EXTENSIONS.includes(extension) || ARCHIVE_ALLOWED_MIME_TYPES.includes(mimeType);
+  if (!ARCHIVE_ALLOWED_EXTENSIONS.includes(extension)) return false;
+  if (!ARCHIVE_ALLOWED_MIME_TYPES.includes(mimeType)) return false;
+  return mimeType === "application/octet-stream" || mimeType === mimeFromArchiveExtension(extension);
+}
+
+/** True when the leading bytes are the signature of the extension's format (PDF, OLE2 for .xls, ZIP for .xlsx). */
+export function archiveContentMatches(extension: string, head: Uint8Array) {
+  const at = (offset: number, bytes: number[]) => bytes.every((b, i) => head[offset + i] === b);
+  if (extension === "pdf") return at(0, [0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
+  if (extension === "xlsx") return at(0, [0x50, 0x4b, 0x03, 0x04]); // PK\x03\x04
+  if (extension === "xls") return at(0, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  return false;
 }
 
 export function mimeFromArchiveExtension(extension: string) {

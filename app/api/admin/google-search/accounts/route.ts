@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { accountRevision, publicSearchAccount } from "@/lib/marketing/google-search/accounts";
 import { googleSearchClient, searchCredentials, SearchApiError } from "@/lib/marketing/google-search/client";
 import { auditActorFromDashboardSession, queueAuditLog } from "@/lib/audit-log";
+import { applySecretField } from "@/lib/marketing/secrets";
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i);
@@ -47,7 +48,10 @@ export async function POST(request: NextRequest) {
     if (duplicate) return reply({ error: "CUSTOMER_ALREADY_CONNECTED" }, 409);
     if (existing && input.customerId !== existing.accountId?.replaceAll("-", "")) return reply({ error: "CREATE_SEPARATE_CUSTOMER_CONNECTION" }, 409);
     const previous = existing?.configChecklist && typeof existing.configChecklist === "object" && !Array.isArray(existing.configChecklist) ? existing.configChecklist : {};
-    const data = { name: input.name, accountId: input.customerId, managerAccountId: input.managerId || null, appId: input.clientId || null, enabled: input.enabled, configChecklist: { ...previous, googleAdsFundingType: input.fundingType, ...(input.trackingEnabled !== undefined ? { googleAdsTrackingEnabled: input.trackingEnabled } : {}) }, ...(input.conversionId !== undefined ? { conversionId: normalizeAdsConversionId(input.conversionId) } : {}), ...(input.conversionLabel !== undefined ? { conversionLabel: input.conversionLabel || null } : {}), status: "MISSING_CONFIG", lastTestAt: null, lastError: null, updatedBy: actor.actorId ?? null, ...Object.fromEntries((["clientSecret", "refreshToken", "developerToken"] as const).filter(key => Boolean(input[key])).map(key => [key, input[key]!])) };
+    // Secrets are encrypted via applySecretField; an empty or masked value leaves the stored secret untouched.
+    const secretPatch: Record<string, unknown> = {};
+    for (const key of ["clientSecret", "refreshToken", "developerToken"] as const) applySecretField(secretPatch, key, input[key]);
+    const data = { name: input.name, accountId: input.customerId, managerAccountId: input.managerId || null, appId: input.clientId || null, enabled: input.enabled, configChecklist: { ...previous, googleAdsFundingType: input.fundingType, ...(input.trackingEnabled !== undefined ? { googleAdsTrackingEnabled: input.trackingEnabled } : {}) }, ...(input.conversionId !== undefined ? { conversionId: normalizeAdsConversionId(input.conversionId) } : {}), ...(input.conversionLabel !== undefined ? { conversionLabel: input.conversionLabel || null } : {}), status: "MISSING_CONFIG", lastTestAt: null, lastError: null, updatedBy: actor.actorId ?? null, ...secretPatch };
     let id: string;
     if (existing) {
       const saved = await prisma.marketingPlatformConnection.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt }, data });

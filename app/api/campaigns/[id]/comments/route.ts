@@ -9,6 +9,7 @@ import {
   auditActorFromSiteSession,
   auditStreamForRole,
 } from '@/lib/audit-log';
+import { toPublicComment } from '@/lib/access/public-view';
 
 type ParamsPromise = { params: Promise<{ id: string }> };
 
@@ -48,7 +49,6 @@ export async function GET(request: NextRequest, { params }: ParamsPromise) {
           select: {
             name: true,
             image: true,
-            email: true,
           },
         },
       },
@@ -57,7 +57,9 @@ export async function GET(request: NextRequest, { params }: ParamsPromise) {
       },
     });
 
-    return NextResponse.json(comments);
+    const session = await getServerSession(authOptions);
+    const viewerId = session?.user?.id ?? null;
+    return NextResponse.json(comments.map((c) => toPublicComment(c, viewerId)));
   } catch (error) {
     console.error("Error fetching comments:", error);
     return NextResponse.json(
@@ -96,7 +98,6 @@ export async function POST(request: NextRequest, { params }: ParamsPromise) {
           select: {
             name: true,
             image: true,
-            email: true,
           },
         },
       },
@@ -117,7 +118,7 @@ export async function POST(request: NextRequest, { params }: ParamsPromise) {
       stream: auditStreamForRole(actor.actorRole),
     });
 
-    return NextResponse.json(comment);
+    return NextResponse.json(toPublicComment(comment, session.user.id));
   } catch (error) {
     console.error("Error creating comment:", error);
     return NextResponse.json(
@@ -238,7 +239,6 @@ export async function PATCH(request: NextRequest, { params }: ParamsPromise) {
           select: {
             name: true,
             image: true,
-            email: true,
           },
         },
       },
@@ -255,7 +255,7 @@ export async function PATCH(request: NextRequest, { params }: ParamsPromise) {
       stream: auditStreamForRole(actor.actorRole),
     });
 
-    return NextResponse.json(updatedComment);
+    return NextResponse.json(toPublicComment(updatedComment, session.user.id));
   } catch (error) {
     console.error("Error updating comment:", error);
     return NextResponse.json(

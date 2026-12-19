@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tgSendMessage } from "./client";
 import { getTelegramConfig } from "./config";
@@ -32,8 +33,11 @@ async function loadStatsSnapshot(periodLabel: string, range: { start: Date | nul
 
   const PAID = { status: "PAID", paidAt: { not: null } } as const;
   const FAILED = { status: "FAILED" } as const;
-  // status=PAID + paidAt null = checkout started but gateway never confirmed (abandoned/in-flight).
-  const PENDING_PAID = { status: "PAID", paidAt: null } as const;
+  // PENDING = checkout started but gateway never confirmed. Legacy rows (status=PAID + paidAt null)
+  // are the same state and kept in the arm.
+  const PENDING_PAID: Prisma.DonationWhereInput = {
+    OR: [{ status: "PENDING" }, { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] }],
+  };
 
   const [paidCount, paidSum, failedCount, pendingCount, topItems] =
     await Promise.all([
@@ -349,7 +353,7 @@ export async function dispatchTelegramCommand(input: {
         await reply(
           ctx,
           await recentDonationsList(
-            { status: "PAID", paidAt: null },
+            { OR: [{ status: "PENDING" }, { status: "PAID", OR: [{ paidAt: null }, { paidAt: { isSet: false } }] }] },
             "⏳ تبرعات قيد التأكيد"
           )
         );

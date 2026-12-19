@@ -12,6 +12,7 @@ import {
   showCampaignProgress,
 } from "@/lib/campaign/campaign-modes";
 import { requireAdminOrDashboardPermission } from "@/lib/dashboard/api-auth";
+import { isPostVisible } from "@/lib/access/public-view";
 import { writeAuditLog } from "@/lib/audit-log";
 import { pickTranslation, translationLocaleWhere } from "@/lib/i18n/translation-fallback";
 import {
@@ -89,7 +90,12 @@ export async function GET(
       },
     });
 
-    if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    // Unpublished posts are visible only to users who can edit the blog.
+    const session = await getServerSession(authOptions);
+    const canSeeDrafts = !requireAdminOrDashboardPermission(session, "blog");
+    if (!post || !isPostVisible(post, canSeeDrafts)) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+    }
     const postId = post.id;
 
     const campaignIdList = post.campaignIds ?? [];

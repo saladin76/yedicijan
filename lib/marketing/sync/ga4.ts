@@ -4,11 +4,12 @@
  */
 import type { SyncClient } from "./types";
 import { missingConfigResult, notImplementedResult } from "./types";
+import { readStoredSecret } from "../secrets";
 
 export const syncGa4: SyncClient = async ({ connection }) => {
   const missing: string[] = [];
   if (!connection.accountId) missing.push("accountId"); // Measurement ID
-  if (!connection.apiSecret) missing.push("apiSecret");
+  if (!readStoredSecret(connection.apiSecret)) missing.push("apiSecret");
   if (missing.length > 0) {
     return missingConfigResult(
       missing,
