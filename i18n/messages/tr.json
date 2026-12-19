@@ -58,14 +58,15 @@
     "rawCodeLabel": "Code",
     "retry": {
       "title": "Bu bağışı yeniden deneyin",
-      "description": "Tek dokunuşla aynı bağışı güvenli ödeme sayfamızdan yeniden başlatın — bilgileri tekrar girmenize gerek yok.",
-      "cta": "Bağışı şimdi yeniden dene",
+      "description": "Seçiminizi bıraktığınız gibi sepetinize geri koyarız; yeniden seçim yapmadan başka bir kartla ödeyebilirsiniz.",
+      "cta": "Seçimimi geri getir ve öde",
       "amountLabel": "Amount",
       "moreItems": "+{count} proje daha",
       "oneTime": "One-time",
       "securedBy": "Bankanızın 3D Secure doğrulamasıyla güvenli ödeme.",
       "failed": "Bağışınızı yeniden başlatamadık. Lütfen tekrar deneyin veya aşağıdaki banka havalesini kullanın.",
-      "payforHint": "Bağışı tamamlamak için lütfen proje sayfasında kart bilgilerinizi yeniden girin."
+      "payforHint": "Bağışı tamamlamak için lütfen proje sayfasında kart bilgilerinizi yeniden girin.",
+      "restored": "Seçiminiz sepete geri kondu — ödemeyi buradan tamamlayın"
     },
     "noDonation": {
       "title": "Desteklemek istediğiniz projeyi seçin",

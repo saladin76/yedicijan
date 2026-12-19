@@ -20,7 +20,6 @@ import {
 import axios from "axios";
 import { useConfettiStore } from "@/hooks/use-confetti-store";
 import { getCurrency } from "@/hooks/useCampaignValue";
-import { useCart } from "@/hooks/useCart";
 import { resolveShareUnit } from "@/lib/campaign/share-labels";
 import {
   resolveFinalTeamSupportAmounts,
@@ -45,6 +44,7 @@ import "react-international-phone/style.css";
 import { useIpCountry } from "@/hooks/useIpCountry";
 import InlineBold from "@/components/InlineBold";
 import { lineImage, linePayload, lineTargetId, lineTitle, type CartLineView } from "@/lib/cart/line";
+import { clearCartAfterPayment } from "@/lib/cart/client";
 import { stripBoldMarkers } from "@/lib/text/inline-bold";
 
 const CART_CHECKOUT_RESUME_KEY = "alafiya:cart-checkout-resume:v1";
@@ -66,6 +66,7 @@ const CartPaymentDialog = ({
   isOpen,
   onClose,
   cartItems,
+  onSuccess,
   guestMode = false,
   authCallbackUrl,
   onAuthCheckpoint,
@@ -154,7 +155,6 @@ const CartPaymentDialog = ({
   const { data: session, status: sessionStatus } = useSession();
   const [hasSkippedAuth, setHasSkippedAuth] = useState(false);
   const useGuestCheckout = (guestMode || hasSkippedAuth) && !session?.user?.id;
-  const { clearItems } = useCart();
   const router = useRouter();
   const getReferralCode = useReferralCode();
   const tracking = useTracking();
@@ -595,7 +595,10 @@ const CartPaymentDialog = ({
             if (data.status === "PAID" && data.paidAt) {
               clearInterval(payforPollRef.current!); payforPollRef.current = null;
               if (payforPopupRef.current && !payforPopupRef.current.closed) payforPopupRef.current.close();
-              clearItems(); confetti.onOpen();
+              // The bank confirmed it: only now may the basket go.
+              await clearCartAfterPayment(Boolean(session?.user?.id));
+              onSuccess?.();
+              confetti.onOpen();
               router.push(
                 appendCurrencyQuery(`/success/${donationId}`, getCurrencyCodeForLinks())
               );
@@ -614,7 +617,9 @@ const CartPaymentDialog = ({
       const res = await axios.post("/api/cart/payment", basePayload);
       if (res.data?.success) {
         isRedirecting = true; setRedirecting(true);
-        clearItems(); confetti.onOpen();
+        await clearCartAfterPayment(Boolean(session?.user?.id));
+        onSuccess?.();
+        confetti.onOpen();
         router.push(
           appendCurrencyQuery(`/success/${res.data.donation.id}`, getCurrencyCodeForLinks())
         );

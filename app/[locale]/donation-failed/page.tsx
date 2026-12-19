@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
-import { Link, useRouter } from "@/i18n/routing";
+import { Link } from "@/i18n/routing";
 import { Toaster, toast } from "react-hot-toast";
 import {
   AlertCircle,
@@ -26,6 +27,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import BankAccountsBlock from "../bank-transfer/_components/BankAccountsBlock";
+import { restoreCartLines } from "@/lib/cart/client";
+import { CART_OPEN_EVENT } from "@/components/CartReminder";
 import {
   resolvePaymentError,
   type PaymentErrorKey,
@@ -85,7 +88,7 @@ export default function DonationFailedPage() {
   const tErrors = useTranslations("DonationFailed.errors");
   const locale = useLocale();
   const isRtl = locale === "ar";
-  const router = useRouter();
+  const { data: session } = useSession();
   const searchParams = useSearchParams();
   const donationId = searchParams?.get("donationId") ?? "";
 
@@ -156,27 +159,25 @@ export default function DonationFailedPage() {
     ? `${CURRENCY_SYMBOLS[donation.currency] ?? donation.currency + " "}${donation.totalAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
     : null;
 
+  /**
+   * The donor's own choice, not a fresh start. The declined donation still holds every line, so
+   * they go back in the cart and the cart opens on this same page — the previous version cloned
+   * the donation, threw the clone away and sent the donor to the project list, where the zakat
+   * country or waqf fund they had picked was nowhere to be found.
+   */
   const handleRetry = async () => {
     if (!donation || retrying) return;
     setRetrying(true);
 
     try {
-      const res = await axios.post(`/api/donations/${donation.id}/retry`);
-      const newId = res.data?.id as string | undefined;
-      if (!newId) throw new Error("retry returned no id");
-
-      // Every one-time donation now runs on a 3D Secure rail (PayFor for lira,
-      // Albaraka otherwise), and both start from a signed form that needs the card
-      // re-entered — there is no hosted URL to hand the donor. So the retry always
-      // bounces back to the campaign dialog, which reopens the right flow.
-      // (`newId` is the fresh clone the dialog will settle.)
-      void newId;
-      toast.success(t("retry.payforHint"));
-      router.push("/campaigns");
-      return;
+      const restored = await restoreCartLines(donation, Boolean(session?.user?.id));
+      if (!restored) throw new Error("no line could be restored");
+      toast.success(t("retry.restored"));
+      window.dispatchEvent(new CustomEvent(CART_OPEN_EVENT));
     } catch (err) {
-      console.error("retry failed:", err);
+      console.error("restoring the declined choice failed:", err);
       toast.error(t("retry.failed"));
+    } finally {
       setRetrying(false);
     }
   };

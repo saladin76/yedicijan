@@ -46,3 +46,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Failed to add item to cart" }, { status: 500 });
   }
 }
+
+/**
+ * Empty the signed-in donor's cart. Called once a donation is confirmed paid — never before:
+ * a donor who comes back from the bank, or whose card is declined, has to find exactly what
+ * they chose still sitting there.
+ */
+export async function DELETE() {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const { count } = await cartDb.deleteMany({ where: { userId: session.user.id } });
+    return NextResponse.json({ removed: count });
+  } catch (error) {
+    console.error("Error clearing the cart:", error);
+    return NextResponse.json({ error: "Failed to clear the cart" }, { status: 500 });
+  }
+}

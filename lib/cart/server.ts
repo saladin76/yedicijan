@@ -11,6 +11,7 @@ type Delegate = {
   findUnique(args: unknown): Promise<Row | null>;
   create(args: unknown): Promise<Row>;
   delete(args: unknown): Promise<Row>;
+  deleteMany(args: unknown): Promise<{ count: number }>;
 };
 export const cartDb = (prisma as unknown as { cartItem: Delegate }).cartItem;
 

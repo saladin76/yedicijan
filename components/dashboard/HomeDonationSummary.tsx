@@ -54,7 +54,8 @@ export function HomeDonationSummary({ scoped, loading, periodLabel, today, onRef
           <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />{dt("تحديث")}
         </button>
       </div>
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {/* Six cards: three per row fills both rows. Four per row left the second one half empty. */}
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
         {cards.map(card => {
           const Icon = card.icon;
           return <article key={card.title} aria-label={card.title} className={cn("relative min-w-0 overflow-hidden rounded-xl border p-3 shadow-sm", card.tone)}>
