@@ -17,6 +17,8 @@ import {
   normalizeDonorCountryCode,
 } from "@/lib/donations/donor-country-code";
 import { sanitizeDonationAttribution } from "@/lib/attribution/sanitize";
+import { donationListSafeFields } from "@/lib/dashboard/donation-list-privacy";
+import { donationPaymentEvidence } from "@/lib/donations/payment-evidence";
 import { inferLocaleFromRequest } from "@/lib/preferred-lang";
 import { resolveGuestDonor } from "@/lib/users/resolve-guest-donor";
 import { istanbulDateKeysToUtcRange } from "@/lib/admin/istanbul-calendar";
@@ -120,6 +122,13 @@ export async function GET(request: NextRequest) {
     const total = await prisma.donation.count({ where });
     const donations = await prisma.donation.findMany({
       where,
+      // Defence in depth: the card payload and the bank's references are not even read here.
+      // The admin dialog loads them from /api/admin/donations/[id]/gateway, guarded on its own.
+      omit: {
+        cardDetails: true,
+        providerAuthCode: true,
+        providerHostRefNum: true,
+      },
       include: {
         // password and the account count only feed donorAccountStatus below; they are never sent.
         donor: { select: { id: true, name: true, email: true, image: true, password: true, _count: { select: { accounts: true } } } },
@@ -134,7 +143,10 @@ export async function GET(request: NextRequest) {
     });
 
     const formattedDonations = donations.map((donation) => ({
-      ...donation,
+      // Everything private is dropped at this boundary; `securityMode` below is derived from
+      // `providerRaw` first, so the 2D/3D label survives while the raw answer does not.
+      ...donationListSafeFields(donation, { revenueAuthorized: isAdmin }),
+      securityMode: donationPaymentEvidence(donation).securityMode,
       type: donation.subscriptionId ? ("MONTHLY" as const) : ("ONE_TIME" as const),
       fees: donation.fees,
       teamSupport: donation.teamSupport,
