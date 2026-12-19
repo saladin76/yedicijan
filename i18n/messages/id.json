@@ -58,14 +58,15 @@
     "rawCodeLabel": "Code",
     "retry": {
       "title": "Coba lagi donasi ini",
-      "description": "Sekali ketuk untuk mengulang donasi yang sama melalui pembayaran aman kami — tanpa perlu mengisi ulang data.",
-      "cta": "Coba donasi sekarang",
+      "description": "Kami kembalikan pilihan Anda ke keranjang persis seperti Anda tinggalkan, jadi Anda bisa membayar dengan kartu lain tanpa memilih ulang.",
+      "cta": "Kembalikan pilihan saya dan bayar",
       "amountLabel": "Amount",
       "moreItems": "+{count} proyek lainnya",
       "oneTime": "One-time",
       "securedBy": "Pembayaran aman dengan verifikasi 3D Secure dari bank Anda.",
       "failed": "Kami tidak dapat memulai ulang donasi Anda. Silakan coba lagi atau gunakan transfer bank di bawah.",
-      "payforHint": "Silakan masukkan kembali kartu Anda di halaman proyek untuk menyelesaikan donasi."
+      "payforHint": "Silakan masukkan kembali kartu Anda di halaman proyek untuk menyelesaikan donasi.",
+      "restored": "Pilihan Anda kembali ke keranjang — selesaikan pembayaran di sini"
     },
     "noDonation": {
       "title": "Pilih proyek yang ingin Anda dukung",

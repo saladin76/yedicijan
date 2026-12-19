@@ -28,14 +28,15 @@
     "rawCodeLabel": "Code",
     "retry": {
       "title": "Diese Spende erneut versuchen",
-      "description": "Mit einem Klick starten Sie genau dieselbe Spende über unseren sicheren Bezahlvorgang neu — ohne erneute Eingabe.",
-      "cta": "Spende jetzt erneut versuchen",
+      "description": "Wir legen Ihre Auswahl genau so zurück in den Warenkorb, wie Sie sie verlassen haben — zahlen Sie mit einer anderen Karte, ohne neu auszuwählen.",
+      "cta": "Auswahl zurückholen und zahlen",
       "amountLabel": "Amount",
       "moreItems": "{count, plural, one {+# weiteres Projekt} other {+# weitere Projekte}}",
       "oneTime": "One-time",
       "securedBy": "Sichere Zahlung mit der 3D-Secure-Verifizierung deiner Bank.",
       "failed": "Ihre Spende konnte nicht neu gestartet werden. Bitte versuchen Sie es erneut oder nutzen Sie die Banküberweisung unten.",
-      "payforHint": "Bitte geben Sie Ihre Karte auf der Projektseite erneut ein, um die Spende abzuschließen."
+      "payforHint": "Bitte geben Sie Ihre Karte auf der Projektseite erneut ein, um die Spende abzuschließen.",
+      "restored": "Ihre Auswahl liegt wieder im Warenkorb — schließen Sie die Zahlung hier ab"
     },
     "noDonation": {
       "title": "Wählen Sie ein Projekt",

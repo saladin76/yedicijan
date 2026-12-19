@@ -7,6 +7,9 @@
 import axios from "axios";
 import { useCart } from "@/hooks/useCart";
 import type { CartLineView } from "./line";
+import { declinedDonationLines, type DeclinedDonationLines } from "./restore";
+
+export type { DeclinedDonationLines };
 
 export const CART_CHANGED_EVENT = "cart-reminder:changed";
 export const CART_ADDED_EVENT = "cart:added";
@@ -50,4 +53,48 @@ export async function addLineToCart(line: NewCartLine, signedIn: boolean): Promi
   window.dispatchEvent(new CustomEvent(CART_CHANGED_EVENT));
   window.dispatchEvent(new CustomEvent(CART_ADDED_EVENT));
   return saved;
+}
+
+/**
+ * Empty the cart once a donation is confirmed paid (PAID with a `paidAt` from the bank).
+ * Nothing empties it earlier: a donor who is declined must find their choice where they left it.
+ * The server rows matter most — leaving them is how a donor ends up paying the same basket twice.
+ */
+export async function clearCartAfterPayment(signedIn: boolean): Promise<void> {
+  useCart.getState().clearItems();
+  if (signedIn) {
+    // Leaving rows behind is a nuisance; breaking the success page is not acceptable.
+    await axios.delete("/api/cart").catch(() => undefined);
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CART_CHANGED_EVENT));
+}
+
+export async function restoreCartLines(donation: DeclinedDonationLines, signedIn: boolean): Promise<number> {
+  const lines = declinedDonationLines(donation);
+  /* The basket is never emptied before the bank, so a donor who checked out from the cart still
+     has those lines sitting there. Adding them again would put the same project in the cart
+     twice and invite paying for it twice. A line already there is counted, not re-added.
+     A cart we cannot read throws: a missed restore is recoverable, a doubled basket is not. */
+  const already = await cartTargetIds(signedIn);
+  let present = 0;
+  for (const line of lines) {
+    const target = line.campaign?.id ?? line.category?.id;
+    if (target && already.has(target)) { present += 1; continue; }
+    // One line that closed since the attempt must not cost the donor the rest of the basket.
+    try { await addLineToCart(line, signedIn); present += 1; } catch { /* skip that line */ }
+  }
+  return present;
+}
+
+/** What the cart already holds, by project or category id. */
+async function cartTargetIds(signedIn: boolean): Promise<Set<string>> {
+  const rows: Array<Record<string, unknown>> = signedIn
+    ? (await axios.get("/api/cart")).data
+    : (useCart.getState().items as Array<Record<string, unknown>>);
+  const ids = new Set<string>();
+  for (const row of rows ?? []) {
+    const target = row?.campaignId ?? row?.categoryId;
+    if (typeof target === "string" && target) ids.add(target);
+  }
+  return ids;
 }

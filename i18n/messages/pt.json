@@ -58,14 +58,15 @@
     "rawCodeLabel": "Code",
     "retry": {
       "title": "Tente esta doação novamente",
-      "description": "Com um toque, refazemos exatamente a mesma doação pelo nosso pagamento seguro — sem digitar os dados de novo.",
-      "cta": "Tentar a doação agora",
+      "description": "Colocamos a sua escolha de volta no carrinho tal como a deixou, para pagar com outro cartão sem escolher de novo.",
+      "cta": "Recuperar a minha escolha e pagar",
       "amountLabel": "Amount",
       "moreItems": "{count, plural, one {+# outro projeto} other {+# outros projetos}}",
       "oneTime": "One-time",
       "securedBy": "Pagamento seguro com a verificação 3D Secure do seu banco.",
       "failed": "Não conseguimos reiniciar sua doação. Tente novamente ou use a transferência bancária abaixo.",
-      "payforHint": "Digite seu cartão novamente na página do projeto para concluir a doação."
+      "payforHint": "Digite seu cartão novamente na página do projeto para concluir a doação.",
+      "restored": "A sua escolha voltou ao carrinho — conclua o pagamento aqui"
     },
     "noDonation": {
       "title": "Escolha um projeto para apoiar",

@@ -61,14 +61,15 @@
     "rawCodeLabel": "Code",
     "retry": {
       "title": "Réessayer ce don",
-      "description": "En un clic, le même don est relancé via notre paiement sécurisé — inutile de ressaisir vos informations.",
-      "cta": "Réessayer le don maintenant",
+      "description": "Nous remettons votre choix dans le panier, exactement comme vous l'aviez laissé : payez avec une autre carte sans tout resélectionner.",
+      "cta": "Récupérer mon choix et payer",
       "amountLabel": "Amount",
       "moreItems": "{count, plural, one {+# autre projet} other {+# autres projets}}",
       "oneTime": "One-time",
       "securedBy": "Paiement sécurisé avec la vérification 3D Secure de votre banque.",
       "failed": "Impossible de relancer votre don. Réessayez ou utilisez le virement bancaire ci-dessous.",
-      "payforHint": "Veuillez saisir à nouveau votre carte sur la page du projet pour finaliser le don."
+      "payforHint": "Veuillez saisir à nouveau votre carte sur la page du projet pour finaliser le don.",
+      "restored": "Votre choix est de retour dans le panier — finalisez le paiement ici"
     },
     "noDonation": {
       "title": "Choisissez un projet à soutenir",

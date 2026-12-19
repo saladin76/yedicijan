@@ -28,14 +28,15 @@
     "rawCodeLabel": "Code",
     "retry": {
       "title": "Try this donation again",
-      "description": "One tap retries the exact same donation through our secure checkout — no need to re-enter the details.",
-      "cta": "Retry donation now",
+      "description": "We put your choice back in your cart exactly as you left it, so you can pay with another card without picking again.",
+      "cta": "Restore my choice and pay",
       "amountLabel": "Amount",
       "moreItems": "+{count} more project(s)",
       "oneTime": "One-time",
       "securedBy": "Secure checkout with your bank's 3D Secure verification.",
       "failed": "We couldn't restart your donation. Please try again or use the bank transfer below.",
-      "payforHint": "Please re-enter your card on the campaign page to complete the donation."
+      "payforHint": "Please re-enter your card on the campaign page to complete the donation.",
+      "restored": "Your choice is back in the cart — finish the payment here"
     },
     "noDonation": {
       "title": "Pick a project to support",
