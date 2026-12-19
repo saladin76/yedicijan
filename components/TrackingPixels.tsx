@@ -407,6 +407,18 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
         }(window,document,"ttq");
       `;
       document.head.appendChild(script);
+      /* The stub queue above makes `identify` callable at once, but `setUserData` only calls it
+         for details typed AFTER this effect ran. A donor who typed their email while this
+         injection was still pending had that call skipped and never retried, so TikTok got no
+         matching data for them. Flush whatever is already known. */
+      const pending = userDataRef.current;
+      if (pending.email || pending.phone || pending.external_id) {
+        window.ttq?.identify?.({
+          external_id: pending.external_id,
+          email: pending.email,
+          phone_number: pending.phone,
+        });
+      }
     }
 
     // X (Twitter) Pixel
@@ -573,8 +585,11 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
         window.ttq.track(tiktokEventName, {
           value:        d.amount ?? d.amount_usd,
           currency:     d.currency,
-          content_id:   event.items?.[0]?.item_id ?? d.cause_id,
-          content_name: d.cause_name,
+          // TikTok logs "Missing content_id parameter" whenever this is undefined — a page view
+          // before a project is picked has neither items nor a cause. A stable fallback keeps
+          // the event matchable instead of silently losing the parameter.
+          content_id:   event.items?.[0]?.item_id ?? d.cause_id ?? "donation",
+          content_name: d.cause_name ?? "Donation",
           content_type: "product",
           event_id:     event.event_id,  // TikTok dedup key
         });
@@ -599,11 +614,10 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
             quantity:      i.quantity ?? 1,
           }));
         }
-        // User / customer info — for GTM enhanced matching and Meta CAPI via GTM
-        if (u.email)            ga4.email            = u.email;
-        if (u.phone)            ga4.phone            = u.phone;
-        if (u.first_name)       ga4.first_name       = u.first_name;
-        if (u.last_name)        ga4.last_name        = u.last_name;
+        /* User / customer info — for GTM enhanced matching and Meta CAPI via GTM.
+           Email, phone and name are deliberately left out: this branch runs whenever a bare
+           `gaMeasurementId` is configured, with or without GTM, and GA4 refuses personal data
+           in event parameters. Meta's own matching is sent on the pixel's own call below. */
         if (u.gender)           ga4.gender           = u.gender;
         if (u.date_of_birth)    ga4.date_of_birth    = u.date_of_birth;
         if (u.city)             ga4.city             = u.city;
@@ -853,7 +867,9 @@ export default function TrackingPixels({ children }: { children: React.ReactNode
     const data: Record<string, unknown> = {
       value: options.value,
       currency: options.currency,
-      content_type: "donation",
+      // Meta accepts only "product" or "product_group" here. "donation" was dropped on their
+      // side, which cost the event its catalogue matching (ported from Minber al-Aqsa).
+      content_type: "product",
       content_ids: contentIds,
       contents,
       num_items: contents.reduce((s, c) => s + (c.quantity ?? 1), 0),
