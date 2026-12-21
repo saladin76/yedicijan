@@ -38,8 +38,7 @@ test("the loader checks the host, the path and the visitor's refusal before star
   assert.ok(clarity.includes("globalPrivacyControl") && clarity.includes('navigator.doNotTrack === "1"'));
   assert.ok(/analytics_consent|tracking_consent/.test(clarity));
   // router state alone is never enough to start recording
-  assert.ok(clarity.includes("isPublicAnalyticsPath(routerHref)"));
-  assert.ok(clarity.includes("recordingAllowedNow() && (!routerHref"));
+  assert.ok(clarity.includes("recordingAllowedNow() && (!pathname || isPublicAnalyticsPath(pathname))"));
 });
 
 test("it stops on a private route instead of only skipping the first load", () => {
@@ -52,11 +51,21 @@ test("it stops on a private route instead of only skipping the first load", () =
     assert.ok(clarity.includes(`"${event}"`), event);
   }
   // it reacts to client navigation, not just the first mount
-  assert.ok(clarity.includes("}, [pathname, searchKey]);"));
+  assert.ok(clarity.includes("}, [pathname]);"));
 });
 
 test("a recorder that fails never reaches the donor", () => {
   const init = clarity.slice(clarity.indexOf("Clarity.init(id)"));
   assert.ok(init.includes("} catch {"));
   assert.ok(clarity.includes("try { window.clarity?.(\"stop\"); } catch"));
+});
+
+test("the root document's recorder never opts pages out of static rendering", () => {
+  // useSearchParams() here makes every prerendered page bail out of static generation and the
+  // production build fails on /auth/error and /dashboard/ads. usePathname() is safe.
+  assert.ok(!/useSearchParams\s*\(/.test(clarity), "not called");
+  assert.ok(!/import[^;]*useSearchParams/.test(clarity), "not imported");
+  assert.ok(clarity.includes("usePathname"));
+  const root = readFileSync("components/root/RootDocument.tsx", "utf8");
+  assert.ok(root.includes("<MicrosoftClarity />"), "still mounted at the root");
 });
