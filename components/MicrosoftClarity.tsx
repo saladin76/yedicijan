@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import Clarity from "@microsoft/clarity";
 import { isPublicAnalyticsPath } from "@/lib/tracking/private-path";
 import { isMeasurementHost } from "@/lib/tracking/measurement-host";
@@ -26,6 +26,11 @@ import { isMeasurementHost } from "@/lib/tracking/measurement-host";
  *
  * Operational note: if the GTM container still has a Clarity tag, remove it, or every page is
  * recorded twice.
+ *
+ * This component is rendered by the root document, so it may use `usePathname` but never
+ * `useSearchParams`: that one opts every prerendered page out of static generation, and the build
+ * then fails on the pages Next renders ahead of time (/auth/error, /dashboard/ads and others).
+ * The query string is read from `window.location` instead, which this file already does.
  */
 
 const DEFAULT_CLARITY_PROJECT_ID = "u614k028k2";
@@ -66,8 +71,6 @@ function stopRecorder(): void {
 
 export default function MicrosoftClarity() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const searchKey = searchParams?.toString() ?? "";
 
   /* A hash change never updates usePathname, and consent can be withdrawn without any
      navigation at all. Re-check on the events that can carry either. */
@@ -90,9 +93,9 @@ export default function MicrosoftClarity() {
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
     /* Router state and the live address can disagree for a moment during a client transition.
-       Both must be public, so a private URL is never recorded on the strength of the stale one. */
-    const routerHref = pathname ? pathname + (searchKey ? `?${searchKey}` : "") : null;
-    const allowed = recordingAllowedNow() && (!routerHref || isPublicAnalyticsPath(routerHref));
+       Both must be public, so a private URL is never recorded on the strength of the stale one.
+       `recordingAllowedNow` reads the live address, query string and hash included. */
+    const allowed = recordingAllowedNow() && (!pathname || isPublicAnalyticsPath(pathname));
 
     if (!allowed) { stopRecorder(); return; }
 
@@ -114,7 +117,7 @@ export default function MicrosoftClarity() {
     } catch {
       // A recorder that fails to load must never affect a donation.
     }
-  }, [pathname, searchKey]);
+  }, [pathname]);
 
   return null;
 }
