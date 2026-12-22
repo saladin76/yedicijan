@@ -40,16 +40,16 @@ test("the filter accepts only known channels", () => {
 
 import fs from "node:fs";
 test("chart, list and export apply the source filter; the page offers it and keeps the chart type beside the chart", () => {
-  // Yedicihan has no payment-provider filter, so the source filter wraps the country/locale scope.
-  assert.match(fs.readFileSync("app/api/admin/donations/chart/route.ts", "utf8"), /mergeDonationSourceFilter\(mergeCountryFilter\(/);
-  assert.match(fs.readFileSync("app/api/donations/route.ts", "utf8"), /countryWhere, sourceWhere\]/);
+  // The source filter wraps the gateway and country/locale scopes (the gateway filter is applied inside it).
+  assert.match(fs.readFileSync("app/api/admin/donations/chart/route.ts", "utf8"), /mergeDonationSourceFilter\(mergeDonationProviderFilter\(mergeCountryFilter\(/);
+  assert.match(fs.readFileSync("app/api/donations/route.ts", "utf8"), /countryWhere, sourceWhere, providerWhere\]/);
   assert.match(fs.readFileSync("app/api/admin/donations/export/route.ts", "utf8"), /donationSourceWhere\(sp\.get\("source"\)\)/);
   const page = fs.readFileSync("app/(dashboard)/dashboard/page.tsx", "utf8");
-  // Yedicihan: the chart and list requests, plus the export dialog defaults.
-  // chart and list (#260), plus the KPI stats and today's card (#287)
-  assert.equal((page.match(/params\.set\("source", donationSourceFilter\)/g) ?? []).length, 4, "chart, list, KPI and today scopes");
+  // The chart, the today card and the list send the source through the donation scope helper. The KPI stats
+  // request does not: lib/dashboard/home-donation-scope.ts keeps the stats contract narrower on purpose.
+  assert.equal((page.match(/source: donationSourceFilter,/g) ?? []).length, 4, "chart, today, list scopes and the export defaults");
   assert.match(page, /source: donationSourceFilter,/, "export defaults");
-  assert.match(page, /label="مصدر التبرع"|>\s*مصدر التبرع\s*</);
+  assert.match(page, /label=\{dt\("مصدر التبرع"\)\}/);
   assert.match(page, /<\/TabsList>\s*<Select value=\{chartView\}/, "chart type sits with the chart controls");
   assert.doesNotMatch(page, /\{\/\* Chart Type \*\/\}/, "and no longer in the filters grid");
 });

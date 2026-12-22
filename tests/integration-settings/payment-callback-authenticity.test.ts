@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import "./support/compiled-path-alias";
 import { payForHash, verifyPayForRequestEcho } from "../../lib/payfor";
 
 const PASS = "merchant-pass-fixture";
