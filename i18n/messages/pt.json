@@ -1340,5 +1340,18 @@
     "remove": "Remover",
     "multiPayNote": "Seus waqfs vão para o carrinho e são pagos de uma só vez",
     "sharesObj": "{count, plural, one {# cota} other {# cotas}}"
+  },
+  "Ramadan": {
+    "metaTitle": "Pacotes do Ramadã — Doe um pacote completo a uma família necessitada",
+    "metaDescription": "Escolha pacotes do Ramadã — Alcorões, refeições do Iftar, Zakat al-Fitr, roupas do Eid e água potável — para famílias em Gaza, Jerusalém, Síria, Sudão, Iêmen e outras regiões.",
+    "heroTitle": "Pacotes do Ramadã",
+    "heroSubtitle": "Escolha o que preferir em cada região e doe um pacote completo de uma só vez",
+    "itemsLabel": "{{n}} itens adicionados",
+    "detailsShow": "Mostrar detalhes",
+    "detailsHide": "Ocultar detalhes",
+    "emptyBreakdown": "Nenhum item escolhido ainda",
+    "donateButton": "Concluir doação",
+    "totalLabel": "Total",
+    "comingSoon": "A página de pacotes do Ramadã estará disponível em breve"
   }
 }

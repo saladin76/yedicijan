@@ -1340,5 +1340,18 @@
     "remove": "Hapus",
     "multiPayNote": "Wakaf Anda masuk ke keranjang dan dibayar sekaligus",
     "sharesObj": "{count, plural, other {# saham}}"
+  },
+  "Ramadan": {
+    "metaTitle": "Paket Ramadan — Berikan paket lengkap untuk keluarga yang membutuhkan",
+    "metaDescription": "Pilih paket Ramadan — Al-Qur'an, makanan buka puasa, zakat fitrah, pakaian Lebaran, dan air bersih — untuk keluarga di Gaza, Yerusalem, Suriah, Sudan, Yaman dan lainnya.",
+    "heroTitle": "Paket Ramadan",
+    "heroSubtitle": "Pilih yang sesuai dari setiap wilayah, dan sumbangkan paket lengkap sekaligus",
+    "itemsLabel": "{{n}} item ditambahkan",
+    "detailsShow": "Tampilkan rincian",
+    "detailsHide": "Sembunyikan rincian",
+    "emptyBreakdown": "Belum ada item yang dipilih",
+    "donateButton": "Selesaikan donasi",
+    "totalLabel": "Total",
+    "comingSoon": "Halaman paket Ramadan akan segera tersedia"
   }
 }

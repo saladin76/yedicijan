@@ -1340,5 +1340,18 @@
     "remove": "Entfernen",
     "multiPayNote": "Ihre Waqfs kommen in den Warenkorb und werden zusammen bezahlt",
     "sharesObj": "{count, plural, one {# Anteil} other {# Anteile}}"
+  },
+  "Ramadan": {
+    "metaTitle": "Ramadan-Pakete — Spenden Sie ein komplettes Paket an eine bedürftige Familie",
+    "metaDescription": "Wählen Sie Ramadan-Pakete — Koran, Iftar-Mahlzeiten, Zakat al-Fitr, Eid-Kleidung und sauberes Wasser — für Familien in Gaza, Jerusalem, Syrien, Sudan, Jemen und anderswo.",
+    "heroTitle": "Ramadan-Pakete",
+    "heroSubtitle": "Wählen Sie aus jeder Region das Passende und spenden Sie mit einem Klick ein komplettes Paket",
+    "itemsLabel": "{{n}} Artikel hinzugefügt",
+    "detailsShow": "Details anzeigen",
+    "detailsHide": "Details ausblenden",
+    "emptyBreakdown": "Noch keine Artikel ausgewählt",
+    "donateButton": "Spende abschließen",
+    "totalLabel": "Gesamt",
+    "comingSoon": "Die Seite mit Ramadan-Paketen wird bald verfügbar sein"
   }
 }

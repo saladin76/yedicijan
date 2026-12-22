@@ -1340,5 +1340,18 @@
     "remove": "Retirer",
     "multiPayNote": "Vos waqfs vont au panier et sont réglés en une seule fois",
     "sharesObj": "{count, plural, one {# part} other {# parts}}"
+  },
+  "Ramadan": {
+    "metaTitle": "Paquets du Ramadan — Offrez un paquet complet à une famille dans le besoin",
+    "metaDescription": "Choisissez des paquets du Ramadan — Corans, repas d'Iftar, Zakat al-Fitr, vêtements de l'Aïd et eau potable — pour des familles à Gaza, Jérusalem, en Syrie, au Soudan, au Yémen et ailleurs.",
+    "heroTitle": "Paquets du Ramadan",
+    "heroSubtitle": "Choisissez ce qui vous convient dans chaque région et offrez un paquet complet en un clic",
+    "itemsLabel": "{{n}} éléments ajoutés",
+    "detailsShow": "Afficher les détails",
+    "detailsHide": "Masquer les détails",
+    "emptyBreakdown": "Aucun élément choisi pour l'instant",
+    "donateButton": "Finaliser le don",
+    "totalLabel": "Total",
+    "comingSoon": "La page des paquets du Ramadan sera bientôt disponible"
   }
 }
