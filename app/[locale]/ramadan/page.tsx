@@ -2,6 +2,12 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { RamadanRoute, ramadanMetadata } from "@/lib/ramadan/page-shared";
 
+// The page reads its packages from the database and has an on/off switch in the dashboard.
+// Without this it is prerendered once at build time, so the switch changes nothing until the
+// next deploy — which is exactly what happened after the first seed. Sixty seconds matches
+// the other database-backed public pages (campaigns, blog).
+export const revalidate = 60;
+
 interface Props {
   params: Promise<{ locale: string }>;
 }
