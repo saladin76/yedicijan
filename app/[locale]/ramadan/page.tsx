@@ -6,8 +6,11 @@ interface Props {
   params: Promise<{ locale: string }>;
 }
 
-// Every locale except ar (رمضان) and tr (ramazan) is served here.
-const EXCLUDED_LOCALES = ["ar", "tr"];
+// Every locale except tr (which keeps its own /ramazan folder) is served here. Arabic reaches
+// this route through the /ar/رمضان rewrite in next.config.ts: Next builds a literal non-ASCII
+// folder but leaves it out of routes-manifest.json, so /ar/رمضان answered 404 in production
+// while /tr/ramazan and /en/ramadan worked. The canonical URL stays /ar/رمضان.
+const EXCLUDED_LOCALES = ["tr"];
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
