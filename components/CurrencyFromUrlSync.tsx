@@ -7,6 +7,8 @@ import {
   isValidCurrencyParam,
   normalizeCurrencyParamToCookie,
 } from "@/lib/currency-link";
+import { currencyForLocale, localeFromPath } from "@/lib/currency-for-locale";
+import { SUPPORTED_LOCALES } from "@/lib/locales";
 
 export const CURRENCY_COOKIE_UPDATED_EVENT = "app:currency-cookie-updated";
 
@@ -21,7 +23,10 @@ function dispatchCurrencyCookieUpdated(code: string) {
 /**
  * Syncs `?currency=` from the URL into the `currency` cookie, then strips
  * the param from the URL so shared links apply the currency silently.
- * When there is no URL param, ensures a default cookie (`USD`) if none is set.
+ * When there is no URL param, ensures a default cookie if none is set: the
+ * language decides where it has its own currency (Turkish gives in lira), and
+ * otherwise the dollar. The middleware normally gets there first, from the same
+ * rule plus country detection; this is the fallback when it did not run.
  */
 export function CurrencyFromUrlSync() {
   const searchParams = useSearchParams();
@@ -43,8 +48,9 @@ export function CurrencyFromUrlSync() {
       return;
     }
     if (!Cookies.get("currency")) {
-      Cookies.set("currency", "USD", { expires: 365 });
-      dispatchCurrencyCookieUpdated("USD");
+      const fallback = currencyForLocale(localeFromPath(pathname, SUPPORTED_LOCALES)) ?? "USD";
+      Cookies.set("currency", fallback, { expires: 365 });
+      dispatchCurrencyCookieUpdated(fallback);
     }
   }, [searchParams, pathname, router]);
 

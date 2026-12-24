@@ -118,7 +118,9 @@ export default function LanguageSwitcher({ onDark = true }: { onDark?: boolean }
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute right-0 top-full mt-2 z-50 w-44 rounded-xl border border-gray-100 bg-white shadow-lg overflow-hidden">
+        // end-0, not right-0: in Arabic the control sits at the left edge, and a panel
+        // anchored to its right would open off the side of a phone screen.
+        <div className="absolute end-0 top-full mt-2 z-50 w-44 rounded-xl border border-gray-100 bg-white shadow-lg overflow-hidden">
           {languages.map((lang) => (
             <button
               key={lang.code}
