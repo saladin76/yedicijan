@@ -128,6 +128,20 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async rewrites() {
+    // Arabic keeps its own URL, /ar/رمضان, but not its own route folder: Next builds a literal
+    // non-ASCII segment yet leaves it out of routes-manifest.json, so that page 404s in production
+    // while /tr/ramazan and /en/ramadan work. Both spellings are listed because the request can
+    // arrive percent-encoded or raw.
+    return {
+      beforeFiles: [
+        { source: "/ar/\u0631\u0645\u0636\u0627\u0646", destination: "/ar/ramadan" },
+        { source: "/ar/%D8%B1%D9%85%D8%B6%D8%A7%D9%86", destination: "/ar/ramadan" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async redirects() {
     return [
       ...marketingRedirects.map(([source, destination]) => ({ source, destination, permanent: false })),
