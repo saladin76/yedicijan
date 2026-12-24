@@ -4,6 +4,10 @@ import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { Moon, Minus, Plus, ChevronUp, ChevronDown } from "lucide-react";
 import { addLineToCart } from "@/lib/cart/client";
+import { useCurrency } from "@/context/CurrencyContext";
+import { getCurrency, getCurrencySymbol } from "@/hooks/useCampaignValue";
+import { formatNumber } from "@/hooks/formatNumber";
+import { isolateLtr } from "@/lib/campaign/funding";
 import { CART_OPEN_EVENT } from "@/components/CartReminder";
 import type { RamadanData } from "@/lib/ramadan/get-ramadan-data";
 
@@ -25,6 +29,17 @@ type Props = {
 export default function RamadanPageContent({ data, labels }: Props) {
   const { data: session } = useSession();
   const signedIn = Boolean(session?.user);
+
+  // Prices are stored in USD and shown in whatever currency the visitor picked, like every other
+  // page. Without this the page printed a dollar sign over the stored number, so choosing Turkish
+  // lira changed nothing and the cart was filled in USD whatever the visitor had selected.
+  const { convertToCurrency } = useCurrency();
+  const symbol = getCurrencySymbol();
+  const conv = (usd: number) => convertToCurrency(usd)?.convertedValue ?? usd;
+  // Whole units once an amount is worth rounding; a water jerrycan is $0.25, and in a strong
+  // currency it stays below one unit, so small amounts keep their decimals.
+  const money = (v: number) =>
+    isolateLtr(`${symbol}${v >= 10 ? formatNumber(Math.round(v)) : v.toFixed(2)}`);
 
   // quantity per campaign id
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -63,13 +78,16 @@ export default function RamadanPageContent({ data, labels }: Props) {
         for (const item of region.items) {
           const q = qty[item.id] ?? 0;
           if (q <= 0) continue;
-          const amount = q * item.priceUSD;
+          const amountUSD = Math.round(q * item.priceUSD * 100) / 100;
+          // Charged in the visitor's own currency, recorded in USD — the same split the
+          // waqf and project pages use, so one checkout can hold lines from any of them.
+          const amount = Math.round(conv(amountUSD) * 100) / 100;
           await addLineToCart(
             {
               campaign: { id: item.id, title: `${item.label} — ${region.name}` },
               amount,
-              amountUSD: amount,
-              currency: "USD",
+              amountUSD,
+              currency: getCurrency(),
               shareCount: q,
               label: item.label,
             },
@@ -123,7 +141,7 @@ export default function RamadanPageContent({ data, labels }: Props) {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-deep sm:text-[15px]">{item.label}</p>
                         <p className="text-xs text-soft sm:text-sm" dir="ltr">
-                          ${item.priceUSD.toFixed(2)}
+                          {money(conv(item.priceUSD))}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -173,7 +191,7 @@ export default function RamadanPageContent({ data, labels }: Props) {
                   {breakdown.map((row) => (
                     <div key={row.name} className="flex items-center justify-between gap-2 text-xs text-deep sm:text-sm">
                       <span className="truncate">{row.name}</span>
-                      <span dir="ltr" className="shrink-0 font-medium">${row.subtotal.toFixed(2)}</span>
+                      <span dir="ltr" className="shrink-0 font-medium">{money(conv(row.subtotal))}</span>
                     </div>
                   ))}
                 </div>
@@ -192,7 +210,7 @@ export default function RamadanPageContent({ data, labels }: Props) {
             <div className="min-w-0 flex-1 text-center">
               <p className="text-[10px] text-ice sm:text-xs">{labels.totalLabel}</p>
               <p className="text-base font-bold text-gold sm:text-lg" dir="ltr">
-                ${grandTotal.toFixed(2)}
+                {money(conv(grandTotal))}
               </p>
             </div>
             <button
