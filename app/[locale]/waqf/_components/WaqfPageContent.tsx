@@ -33,7 +33,7 @@ import { CART_OPEN_EVENT } from "@/components/CartReminder";
 import { formatNumber } from "@/hooks/formatNumber";
 import { isolateLtr } from "@/lib/campaign/funding";
 import { stripBoldMarkers } from "@/lib/text/inline-bold";
-import { WAQF_MIN_SHARE_USD, type WaqfFundDTO, type WaqfSettingsDTO } from "@/lib/waqf/config";
+import { WAQF_MIN_SHARE_USD, waqfPathForLocale, type WaqfFundDTO, type WaqfSettingsDTO } from "@/lib/waqf/config";
 import { MAX_SHARES, clampShares, parseWaqfLink, type WaqfLine } from "@/lib/waqf/link";
 
 const DonationDialog = dynamic(() => import("@/components/DonationDialog"), { ssr: false });
@@ -266,7 +266,7 @@ export default function WaqfPageContent() {
     window.history.replaceState(window.history.state, "", u.toString());
   };
   const linkFor = (params: Record<string, string>) => {
-    const u = new URL(`/${locale}/waqf`, window.location.origin);
+    const u = new URL(`/${locale}${waqfPathForLocale(locale)}`, window.location.origin);
     for (const [k, val] of Object.entries(params)) u.searchParams.set(k, val);
     u.hash = "give";
     return u.toString();

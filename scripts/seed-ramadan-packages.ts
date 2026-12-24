@@ -155,7 +155,13 @@ async function ensureItemCampaign(region: RegionKey, item: ItemKey, categoryId: 
       fundraisingMode: "SHARES",
       sharePriceUSD: priceUSD,
       shareLabels: shareLabelsFor(item),
-      categoryIds: [categoryId],
+      // `connect`, not a raw categoryIds array. Campaign ↔ Category is a MongoDB
+      // many-to-many: Prisma keeps BOTH scalar arrays and reads category.campaigns
+      // from Category.campaignIds. Writing categoryIds alone leaves the category
+      // side empty, so the public page finds no items and shows "قريبًا" with the
+      // switch on — which is exactly what the first seed did. The app's own
+      // campaign creation (lib/campaign/admin-create.ts) connects for this reason.
+      categories: { connect: { id: categoryId } },
     },
   });
 

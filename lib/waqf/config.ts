@@ -13,6 +13,27 @@ export const WAQF_MIN_SHARE_USD = 50;
  * charged at the rate of the day.
  */
 export const WAQF_SHARE_TRY = 3000;
+/**
+ * Turkish visitors reach the page by the Turkish word for an endowment: /tr/vakif.
+ * Every other language keeps /waqf, and /tr/waqf still works — it redirects here
+ * permanently, so links and search results already out in the world are not broken.
+ *
+ * The slug is written "vakif", not "vakıf" with the dotless i: Next builds a route
+ * folder whose name is not plain ASCII but never lists it in routes-manifest.json,
+ * so such a path answers 404 in production. That cost us /ar/رمضان once; the
+ * Turkish spelling is accepted as a redirect instead (see next.config.ts).
+ */
+export const WAQF_SLUG_BY_LOCALE: Readonly<Record<string, string>> = { tr: "vakif" };
+
+/** The waqf page's path segment for one locale, without a leading slash. */
+export function waqfSlugForLocale(locale: string): string {
+  return WAQF_SLUG_BY_LOCALE[locale] ?? "waqf";
+}
+
+/** "/vakif" for Turkish, "/waqf" for the rest — the page's path within a locale. */
+export function waqfPathForLocale(locale: string): string {
+  return `/${waqfSlugForLocale(locale)}`;
+}
 export const FUND_KINDS = ["water", "mosques", "education", "housing", "energy", "orphans", "general"] as const;
 export type FundKind = (typeof FUND_KINDS)[number];
 

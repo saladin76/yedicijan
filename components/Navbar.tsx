@@ -23,6 +23,7 @@ import {
 import Image from "next/image";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { useTranslations, useLocale } from "next-intl";
+import { waqfPathForLocale } from "@/lib/waqf/config";
 import { useSearchParams } from "next/navigation";
 import axios from "axios";
 import { useSession, signOut } from "next-auth/react";
@@ -211,7 +212,7 @@ const Navbar = () => {
     { href: "/about-us", label: t("about") },
     { href: "/campaigns", label: t("projects") },
     { href: "/zakat", label: tZakat("navLabel"), Icon: Calculator },
-    { href: "/waqf", label: tWaqf("navLabel"), Icon: InfinityIcon },
+    { href: waqfPathForLocale(locale), label: tWaqf("navLabel"), Icon: InfinityIcon },
     { href: "/blog", label: t("news") },
     { href: "/bank-transfer", label: t("bankAccounts"), desktop: false },
     { href: "/contact-us", label: t("contact") },
