@@ -1340,5 +1340,18 @@
     "remove": "Kaldır",
     "multiPayNote": "Vakıflarınız sepete eklenir ve tek seferde ödenir",
     "sharesObj": "{count, plural, other {# hisse}}"
+  },
+  "Ramadan": {
+    "metaTitle": "Ramazan Paketleri — İhtiyaç sahibi bir aileye tam bir paket bağışlayın",
+    "metaDescription": "Gazze, Kudüs, Suriye, Sudan, Yemen ve diğer bölgelerdeki ailelere Mushaf, iftar yemeği, fitre, bayram kıyafeti ve temiz su paketleri seçin.",
+    "heroTitle": "Ramazan Paketleri",
+    "heroSubtitle": "Her bölgeden size uygun olanı seçin ve tek seferde tam bir paket bağışlayın",
+    "itemsLabel": "{{n}} ürün eklendi",
+    "detailsShow": "Detayları göster",
+    "detailsHide": "Detayları gizle",
+    "emptyBreakdown": "Henüz ürün seçilmedi",
+    "donateButton": "Bağışı tamamla",
+    "totalLabel": "Toplam",
+    "comingSoon": "Ramazan paketleri sayfası yakında kullanıma sunulacak"
   }
 }

@@ -56,6 +56,7 @@ export const DASHBOARD_NAV_GROUPS: DashboardNavGroup[] = [
     group: "الحملات والمحتوى",
     items: [
       { key: "campaigns", title: "المشاريع", href: "/dashboard/campaigns", icon: "heart", keywords: ["projects", "campaigns", "مشاريع"] },
+      { key: "campaigns", title: "باقات رمضان", href: "/dashboard/ramadan-packages", icon: "heart", keywords: ["ramadan", "packages", "رمضان", "باقات"] },
       { key: "categories", title: "الحملات والدول", href: "/dashboard/categories", icon: "globe", keywords: ["categories", "countries", "تصنيفات"] },
       { key: "blog", title: "المدونة", href: "/dashboard/blog", icon: "penLine", keywords: ["blog", "posts", "مقالات"] },
       // Built, API-backed, and previously unreachable. Slides and ticker both control what the

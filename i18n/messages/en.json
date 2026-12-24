@@ -1340,5 +1340,18 @@
     "remove": "Remove",
     "multiPayNote": "Your waqfs go to the cart and are paid together, once",
     "sharesObj": "{count, plural, one {# share} other {# shares}}"
+  },
+  "Ramadan": {
+    "metaTitle": "Ramadan Packages — Give a full package to a family in need",
+    "metaDescription": "Choose Ramadan packages — Qur'ans, iftar meals, Zakat al-Fitr, Eid clothing and clean water — for families in Gaza, Jerusalem, Syria, Sudan, Yemen and more.",
+    "heroTitle": "Ramadan Packages",
+    "heroSubtitle": "Pick what you'd like from each region and give a full package in one go",
+    "itemsLabel": "{{n}} items added",
+    "detailsShow": "Show details",
+    "detailsHide": "Hide details",
+    "emptyBreakdown": "No items chosen yet",
+    "donateButton": "Complete donation",
+    "totalLabel": "Total",
+    "comingSoon": "The Ramadan packages page will be available soon"
   }
 }
