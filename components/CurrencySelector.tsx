@@ -9,6 +9,7 @@ import {
   normalizeCurrencyParamToCookie,
 } from "@/lib/currency-link";
 import { SUPPORTED_CURRENCY_OPTIONS } from "@/lib/supported-currencies";
+import { CURRENCY_SOURCE_COOKIE, CURRENCY_CHOSEN } from "@/lib/currency-for-locale";
 import { CURRENCY_COOKIE_UPDATED_EVENT } from "@/components/CurrencyFromUrlSync";
 
 export const DEFAULT_CURRENCY_CODE = "DEFAULT";
@@ -137,6 +138,9 @@ function CurrencySelectorInner({
   const handleChange = (code: string) => {
     setSelectedCurrency(code);
     Cookies.set("currency", code, { expires: 365 });
+    // A deliberate choice: nothing may revise it later, not even a language
+    // that has a currency of its own.
+    Cookies.set(CURRENCY_SOURCE_COOKIE, CURRENCY_CHOSEN, { expires: 365 });
     setOpen(false);
     window.location.reload();
   };

@@ -233,25 +233,18 @@ const Navbar = () => {
   return (
     <>
       <header className="fixed top-0 left-0 right-0 z-50">
-        {/* ── Phones: a slim bar above the header — the two giving pages, then the
-             language and currency pickers. They also sit inside the menu, but a
-             visitor who wants to read a price in their own currency should not
-             have to open a menu to find out how. ── */}
-        <div className="flex h-9 items-stretch bg-deep text-[13px] font-extrabold text-white lg:hidden">
+        {/* ── Phones: a slim bar above the header with the two giving pages ── */}
+        <div className="grid h-9 grid-cols-2 bg-deep text-[13px] font-extrabold text-white lg:hidden">
           {navLinks.filter((link) => link.Icon).map((link, i) => {
             const Icon = link.Icon as LucideIcon;
             const active = pathname === link.href;
             return (
               <Link key={link.href} href={link.href} aria-current={active ? "page" : undefined}
-                className={`flex min-w-0 flex-1 items-center justify-center gap-1 px-1 transition-colors ${i > 0 ? "border-s border-white/15" : ""} ${active ? "bg-white/10 text-gold" : "hover:text-gold"}`}>
-                <Icon className="h-4 w-4 shrink-0 text-gold" /><span className="truncate">{link.label}</span>
+                className={`flex items-center justify-center gap-1.5 transition-colors ${i > 0 ? "border-s border-white/15" : ""} ${active ? "bg-white/10 text-gold" : "hover:text-gold"}`}>
+                <Icon className="h-4 w-4 text-gold" />{link.label}
               </Link>
             );
           })}
-          <div className="flex shrink-0 items-center gap-0.5 border-s border-white/15 px-1">
-            <CurrencySelector onDark={true} />
-            <LanguageSwitcher onDark={true} />
-          </div>
         </div>
         {/* ── Top Utility Bar (desktop only) — slim ── */}
         <div className="bg-deep text-ice text-[13px] hidden lg:block">
@@ -353,15 +346,13 @@ const Navbar = () => {
             {/* Spacer — pushes right-side items to the edge on mobile */}
             <div className="flex-1 lg:hidden" />
 
-            {/* Mobile: compact donate pill — language and currency live in the menu
-                so the bar keeps logo + three clear actions. */}
-            <Link
-              href="/campaigns"
-              className="lg:hidden inline-flex h-10 items-center gap-1.5 rounded-full bg-burgundy px-4 text-[13px] font-bold text-white flex-shrink-0"
-            >
-              <Heart className="w-3.5 h-3.5" />
-              {t("donate") || "BAĞIŞ YAP"}
-            </Link>
+            {/* Phones: the language and currency pickers sit beside the cart, where a
+                visitor reading a price looks. The two giving pages are one tap away in
+                the bar above, and the donate button would only repeat them. */}
+            <div className="flex shrink-0 items-center gap-0.5 lg:hidden">
+              <CurrencySelector onDark={false} />
+              <LanguageSwitcher onDark={false} />
+            </div>
 
             {/* Cart button — always visible */}
             <button
