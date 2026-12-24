@@ -361,15 +361,27 @@ export const LOCALE_SEO: Record<Locale, LocaleSEO> = {
 };
 
 /** Build hreflang alternates for a given path (e.g. "/campaigns") */
-export function buildHreflang(path: string, currentLocale: string) {
-  const normalizedPath = path === "/" ? "" : path;
+export function buildHreflang(
+  path: string,
+  currentLocale: string,
+  /**
+   * For a page whose path differs by language (Turkish waqf lives at /tr/vakif):
+   * each locale's own path. Without it every language is listed at the same path,
+   * which would point other languages at a URL that redirects or does not exist.
+   */
+  pathForLocale?: (locale: string) => string,
+) {
+  const at = (locale: string) => {
+    const p = pathForLocale ? pathForLocale(locale) : path;
+    return p === "/" ? "" : p;
+  };
   const languages: Record<string, string> = {};
   for (const locale of LOCALES) {
-    languages[locale] = `${SITE_URL}/${locale}${normalizedPath}`;
+    languages[locale] = `${SITE_URL}/${locale}${at(locale)}`;
   }
-  languages["x-default"] = `${SITE_URL}/ar${normalizedPath}`;
+  languages["x-default"] = `${SITE_URL}/ar${at("ar")}`;
   return {
-    canonical: `${SITE_URL}/${currentLocale}${normalizedPath}`,
+    canonical: `${SITE_URL}/${currentLocale}${at(currentLocale)}`,
     languages,
   };
 }

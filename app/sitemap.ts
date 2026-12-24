@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL, LOCALES } from "@/lib/seo";
+import { waqfPathForLocale } from "@/lib/waqf/config";
 
 const STATIC_PATHS = [
   { path: "", changeFreq: "daily" as const, priority: 1.0 },
@@ -9,16 +10,21 @@ const STATIC_PATHS = [
   { path: "/contact-us", changeFreq: "monthly" as const, priority: 0.6 },
   { path: "/bank-transfer", changeFreq: "monthly" as const, priority: 0.75 },
   { path: "/zakat", changeFreq: "weekly" as const, priority: 0.85 },
-  { path: "/waqf", changeFreq: "weekly" as const, priority: 0.8 },
+  // Turkish lives at /tr/vakif, so each locale is listed at its own path rather than /waqf.
+  { path: "/waqf", changeFreq: "weekly" as const, priority: 0.8, pathForLocale: waqfPathForLocale },
   { path: "/blog", changeFreq: "weekly" as const, priority: 0.8 },
 ];
 
-function buildStaticAlternates(path: string): Record<string, string> {
+function buildStaticAlternates(
+  path: string,
+  pathForLocale?: (locale: string) => string,
+): Record<string, string> {
+  const at = (locale: string) => (pathForLocale ? pathForLocale(locale) : path);
   const languages: Record<string, string> = {};
   for (const locale of LOCALES) {
-    languages[locale] = `${SITE_URL}/${locale}${path}`;
+    languages[locale] = `${SITE_URL}/${locale}${at(locale)}`;
   }
-  languages["x-default"] = `${SITE_URL}/ar${path}`;
+  languages["x-default"] = `${SITE_URL}/ar${at("ar")}`;
   return languages;
 }
 
@@ -51,14 +57,16 @@ function buildLocaleAlternatesForEntity(
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = [];
 
-  for (const { path, changeFreq, priority } of STATIC_PATHS) {
+  for (const entry of STATIC_PATHS) {
+    const { path, changeFreq, priority } = entry;
+    const pathForLocale = "pathForLocale" in entry ? entry.pathForLocale : undefined;
     for (const locale of LOCALES) {
       entries.push({
-        url: `${SITE_URL}/${locale}${path}`,
+        url: `${SITE_URL}/${locale}${pathForLocale ? pathForLocale(locale) : path}`,
         lastModified: new Date(),
         changeFrequency: changeFreq,
         priority,
-        alternates: { languages: buildStaticAlternates(path) },
+        alternates: { languages: buildStaticAlternates(path, pathForLocale) },
       });
     }
   }

@@ -150,6 +150,16 @@ const nextConfig: NextConfig = {
       { source: "/page/yardim", destination: "/tr/contact-us", permanent: true },
       { source: "/ar/donates", destination: "/ar/campaigns", permanent: true },
       { source: "/donates", destination: "/en/campaigns", permanent: true },
+      // Turkish reaches the waqf page by the Turkish word, /tr/vakif. The old /tr/waqf
+      // keeps working: it redirects permanently, so links already shared and search
+      // results still pointing at it land on the page instead of breaking. A query
+      // string (?fund=, ?shares=) is carried over by Next, so shared links survive too.
+      { source: "/tr/waqf", destination: "/tr/vakif", permanent: true },
+      // Typed or linked with the Turkish dotless i, raw or percent-encoded. The route
+      // folder itself stays plain ASCII: a non-ASCII folder builds but is left out of
+      // routes-manifest.json and answers 404 in production, as /ar/رمضان did.
+      { source: "/tr/vak\u0131f", destination: "/tr/vakif", permanent: true },
+      { source: "/tr/vak%C4%B1f", destination: "/tr/vakif", permanent: true },
     ];
   },
 };
