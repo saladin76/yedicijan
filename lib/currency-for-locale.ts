@@ -7,11 +7,29 @@
  * judge whether a price is reasonable. The language is a better signal here than
  * the country, because a Turkish speaker abroad still gives in lira.
  *
- * This only fills in a default. It is consulted when there is no `?currency=` in
- * the URL and no currency cookie yet, so a visitor who has chosen a currency —
- * or shared a link carrying one — is never overridden. Country detection still
- * covers every other language.
+ * This only fills in a default. A visitor who picked a currency, or followed a
+ * link carrying one, is never overridden: that is recorded in a second cookie,
+ * `currency_src`, so an automatic choice can be revised later while a deliberate
+ * one is left alone. Country detection still covers every other language.
  */
+
+/** Says whether the `currency` cookie was chosen by the visitor or filled in for them. */
+export const CURRENCY_SOURCE_COOKIE = "currency_src";
+export const CURRENCY_CHOSEN = "user";
+export const CURRENCY_AUTOMATIC = "auto";
+
+/**
+ * Whether an existing currency may be replaced by the one this language implies.
+ *
+ * Someone who opened the site in Arabic last week carries a currency that was
+ * filled in for them, not chosen; arriving on a Turkish page, they should still
+ * see lira. A cookie written before `currency_src` existed counts as automatic —
+ * there is no record of a choice, and the alternative is a Turkish page that
+ * never shows lira to anyone who has visited before.
+ */
+export function mayReplaceCurrency(source: string | null | undefined): boolean {
+  return source !== CURRENCY_CHOSEN;
+}
 export const CURRENCY_BY_LOCALE: Readonly<Record<string, string>> = {
   tr: "TRY",
 };

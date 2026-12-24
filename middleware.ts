@@ -6,7 +6,14 @@ import {
 } from '@/lib/currency-link';
 import { currencyForCountry } from '@/lib/geo/country-to-currency';
 import { localeForCountry } from '@/lib/geo/country-to-locale';
-import { currencyForLocale, localeFromPath } from '@/lib/currency-for-locale';
+import {
+  currencyForLocale,
+  localeFromPath,
+  mayReplaceCurrency,
+  CURRENCY_SOURCE_COOKIE,
+  CURRENCY_CHOSEN,
+  CURRENCY_AUTOMATIC,
+} from '@/lib/currency-for-locale';
 import { SUPPORTED_LOCALES, DEFAULT_LOCALE } from '@/lib/locales';
 
 // Single source of truth (enabled/public locales) — see `lib/locales.ts`.
@@ -124,17 +131,32 @@ function localizedResponse(req: NextRequest) {
     }
   }
 
-  // First visit, with no `?currency=` and no cookie yet: the language the visitor
-  // arrived in decides first — someone reading in Turkish gives in lira, wherever
-  // they are — and the country decides for every other language. Neither
-  // overrides an explicit choice, since both are skipped once a cookie exists.
-  if (!normalized && !req.cookies.get('currency')) {
+  // The language decides the currency where it has one of its own — someone reading
+  // in Turkish gives in lira, wherever they are — and the country decides for every
+  // other language.
+  let currencySource: string | null = currencyParam ? CURRENCY_CHOSEN : null;
+  if (!normalized) {
+    const existing = req.cookies.get('currency')?.value;
     const localeCurrency = currencyForLocale(localeFromPath(pathname, SUPPORTED_LOCALES));
-    const geoCurrency = localeCurrency ?? currencyForCountry(countryFromHeaders(req));
-    if (geoCurrency) {
-      normalized = geoCurrency;
-      req.cookies.set('currency', normalized);
+    if (!existing) {
+      // First visit: fill one in, and record that nobody chose it.
+      const picked = localeCurrency ?? currencyForCountry(countryFromHeaders(req));
+      if (picked) {
+        normalized = picked;
+        currencySource = CURRENCY_AUTOMATIC;
+      }
+    } else if (
+      localeCurrency &&
+      existing !== localeCurrency &&
+      mayReplaceCurrency(req.cookies.get(CURRENCY_SOURCE_COOKIE)?.value)
+    ) {
+      // A currency that was filled in elsewhere — a visit in another language, or
+      // before this cookie existed — gives way to the one this language implies.
+      // A currency the visitor picked is left alone.
+      normalized = localeCurrency;
+      currencySource = CURRENCY_AUTOMATIC;
     }
+    if (normalized) req.cookies.set('currency', normalized);
   }
 
   const response = intl(req) ?? NextResponse.next();
@@ -167,6 +189,15 @@ function localizedResponse(req: NextRequest) {
       path: '/',
       sameSite: 'lax',
     });
+    // Written beside it so a later visit can tell a currency the visitor chose
+    // from one that was filled in for them.
+    if (currencySource) {
+      response.cookies.set(CURRENCY_SOURCE_COOKIE, currencySource, {
+        maxAge: CURRENCY_COOKIE_MAX_AGE,
+        path: '/',
+        sameSite: 'lax',
+      });
+    }
   }
 
   return response;

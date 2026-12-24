@@ -7,7 +7,13 @@ import {
   isValidCurrencyParam,
   normalizeCurrencyParamToCookie,
 } from "@/lib/currency-link";
-import { currencyForLocale, localeFromPath } from "@/lib/currency-for-locale";
+import {
+  currencyForLocale,
+  localeFromPath,
+  CURRENCY_SOURCE_COOKIE,
+  CURRENCY_CHOSEN,
+  CURRENCY_AUTOMATIC,
+} from "@/lib/currency-for-locale";
 import { SUPPORTED_LOCALES } from "@/lib/locales";
 
 export const CURRENCY_COOKIE_UPDATED_EVENT = "app:currency-cookie-updated";
@@ -38,6 +44,8 @@ export function CurrencyFromUrlSync() {
     if (raw && isValidCurrencyParam(raw)) {
       const normalized = normalizeCurrencyParamToCookie(raw);
       Cookies.set("currency", normalized, { expires: 365 });
+      // A link that carries a currency is deliberate, so it is kept like a choice.
+      Cookies.set(CURRENCY_SOURCE_COOKIE, CURRENCY_CHOSEN, { expires: 365 });
       dispatchCurrencyCookieUpdated(normalized);
 
       // Strip ?currency= from the URL so it doesn't persist
@@ -50,6 +58,7 @@ export function CurrencyFromUrlSync() {
     if (!Cookies.get("currency")) {
       const fallback = currencyForLocale(localeFromPath(pathname, SUPPORTED_LOCALES)) ?? "USD";
       Cookies.set("currency", fallback, { expires: 365 });
+      Cookies.set(CURRENCY_SOURCE_COOKIE, CURRENCY_AUTOMATIC, { expires: 365 });
       dispatchCurrencyCookieUpdated(fallback);
     }
   }, [searchParams, pathname, router]);
