@@ -6,6 +6,7 @@ import {
 } from '@/lib/currency-link';
 import { currencyForCountry } from '@/lib/geo/country-to-currency';
 import { localeForCountry } from '@/lib/geo/country-to-locale';
+import { currencyForLocale, localeFromPath } from '@/lib/currency-for-locale';
 import { SUPPORTED_LOCALES, DEFAULT_LOCALE } from '@/lib/locales';
 
 // Single source of truth (enabled/public locales) — see `lib/locales.ts`.
@@ -123,12 +124,13 @@ function localizedResponse(req: NextRequest) {
     }
   }
 
-  // First-visit geo detection: when there's no `?currency=` and no existing
-  // cookie, pick a currency based on the visitor's country from edge headers.
-  // Never overrides an explicit choice (cookie already set or URL param given).
+  // First visit, with no `?currency=` and no cookie yet: the language the visitor
+  // arrived in decides first — someone reading in Turkish gives in lira, wherever
+  // they are — and the country decides for every other language. Neither
+  // overrides an explicit choice, since both are skipped once a cookie exists.
   if (!normalized && !req.cookies.get('currency')) {
-    const country = countryFromHeaders(req);
-    const geoCurrency = currencyForCountry(country);
+    const localeCurrency = currencyForLocale(localeFromPath(pathname, SUPPORTED_LOCALES));
+    const geoCurrency = localeCurrency ?? currencyForCountry(countryFromHeaders(req));
     if (geoCurrency) {
       normalized = geoCurrency;
       req.cookies.set('currency', normalized);
