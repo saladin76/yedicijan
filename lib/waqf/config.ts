@@ -5,6 +5,14 @@
 import { SUPPORTED_LOCALES } from "@/lib/locales";
 
 export const WAQF_MIN_SHARE_USD = 50;
+/**
+ * The waqf share has a price of its own in Turkish lira: ₺3,000, pinned rather than converted,
+ * so it does not drift with the daily rate. It applies to the page's standard share only — a fund
+ * or a designated project priced differently from it keeps the live conversion, so its real price
+ * is never misstated. The donation is still recorded in USD, worked out from the lira actually
+ * charged at the rate of the day.
+ */
+export const WAQF_SHARE_TRY = 3000;
 export const FUND_KINDS = ["water", "mosques", "education", "housing", "energy", "orphans", "general"] as const;
 export type FundKind = (typeof FUND_KINDS)[number];
 

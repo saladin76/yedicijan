@@ -24,6 +24,7 @@ import SectionHeading from "@/components/brand/SectionHeading";
 import InlineBold from "@/components/InlineBold";
 import MosqueIcon from "@/app/[locale]/_components/homepage/MosqueIcon";
 import { useCurrency } from "@/context/CurrencyContext";
+import { WAQF_SHARE_TRY } from "@/lib/waqf/config";
 import { getCurrency, getCurrencySymbol } from "@/hooks/useCampaignValue";
 import { useSession } from "next-auth/react";
 import { toast } from "react-hot-toast";
@@ -150,6 +151,12 @@ export default function WaqfPageContent() {
   }, [locale]);
   const settings = config?.settings;
   const pageShareUSD = Math.max(GENERAL_SHARE_USD, settings?.shareUSD ?? GENERAL_SHARE_USD);
+  // Turkish lira is pinned, not converted: one waqf share costs ₺3,000 whatever the day's rate.
+  // Only the page's standard share is pinned — a fund or project priced differently keeps the live
+  // conversion, so a price of its own is never replaced by this one.
+  const unitPrice = (usd: number) =>
+    getCurrency() === "TRY" && usd === pageShareUSD ? WAQF_SHARE_TRY : conv(usd);
+  const lineTotal = (usd: number, qty: number) => Math.round(unitPrice(usd) * qty * 100) / 100;
   const showDesignated = settings?.showDesignated !== false;
 
   const isShares = (c: Campaign) => c?.fundraisingMode === "SHARES" && Number(c?.sharePriceUSD) > 0;
@@ -274,8 +281,8 @@ export default function WaqfPageContent() {
   };
 
   const totalShares = items.reduce((n, it) => n + it.qty, 0);
-  const totalUSD = items.reduce((n, it) => n + it.unitUSD * it.qty, 0);
-  const total = conv(totalUSD);
+  // Summed from the displayed line totals, so the pinned lira price is what the donor adds up.
+  const total = items.reduce((n, it) => n + lineTotal(it.unitUSD, it.qty), 0);
   const single: Item | null = items.length === 1 ? items[0] : null;
   const canGive = items.length > 0;
   // One choice: the donation dialog as before. What it is opened for: a project (designated, or
@@ -290,8 +297,14 @@ export default function WaqfPageContent() {
   const { data: session } = useSession();
   const [adding, setAdding] = useState(false);
   const cartLine = (it: Item): NewCartLine | null => {
-    const amountUSD = Math.round(it.unitUSD * it.qty * 100) / 100;
-    const amount = Math.round(conv(it.unitUSD * it.qty) * 100) / 100;
+    const amount = lineTotal(it.unitUSD, it.qty);
+    // With a pinned lira price the dollar figure can no longer be the share's own USD price: the
+    // donation is worth what was actually charged, converted back at the rate of the day.
+    const pinned = getCurrency() === "TRY" && it.unitUSD === pageShareUSD;
+    const perUSD = conv(1) || 1;
+    const amountUSD = pinned
+      ? Math.round((amount / perUSD) * 100) / 100
+      : Math.round(it.unitUSD * it.qty * 100) / 100;
     const base = { amount, amountUSD, currency: getCurrency() };
     if (it.fund) {
       const label = `${it.fund.name} — ${sharesText(it.qty)}`;
@@ -391,7 +404,7 @@ export default function WaqfPageContent() {
                 <span className="grid h-16 w-16 place-items-center rounded-2xl bg-gold text-deep"><InfinityIcon className="h-8 w-8" /></span>
                 <span>
                   <span className="block text-xs font-bold text-gray-500">{t("heroFrom")}</span>
-                  <b className="block text-3xl font-black leading-tight">{money(conv(minShareUSD))}</b>
+                  <b className="block text-3xl font-black leading-tight">{money(unitPrice(minShareUSD))}</b>
                   {projects.length > 0 && <span className="text-xs font-bold text-burgundy">{t("heroOpen", { count: projects.length })}</span>}
                 </span>
               </div>
@@ -455,7 +468,7 @@ export default function WaqfPageContent() {
                               </span>
                             )}
                             <span className="mt-auto pt-1.5 text-xs font-extrabold text-deep">
-                              <span className="rounded-full bg-sand px-2.5 py-0.5">{t("sharePrice")} <span className="text-burgundy">{money(conv(f.shareUSD))}</span></span>
+                              <span className="rounded-full bg-sand px-2.5 py-0.5">{t("sharePrice")} <span className="text-burgundy">{money(unitPrice(f.shareUSD))}</span></span>
                             </span>
                             {f.project && <span className="line-clamp-1 hidden text-[11.5px] font-bold text-gray-400 sm:block">{t("fundNow", { title: stripBoldMarkers(f.project.title) })}</span>}
                           </span>
@@ -486,7 +499,7 @@ export default function WaqfPageContent() {
                         <span className="relative block aspect-[16/9] w-full bg-sand">
                           {p.images?.[0] && <Image src={p.images[0]} alt={stripBoldMarkers(p.title)} fill sizes="(max-width: 640px) 100vw, 30vw" className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
                           <span className={`absolute start-3 top-3 grid h-8 w-8 place-items-center rounded-full shadow transition-colors ${on ? "bg-burgundy text-white" : "bg-white/90 text-deep/25"}`}><Check className="h-4 w-4" /></span>
-                          <span className="absolute bottom-3 end-3 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-deep shadow">{t("sharePrice")} <span className="text-burgundy">{money(conv(shareUSD(p)))}</span></span>
+                          <span className="absolute bottom-3 end-3 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-deep shadow">{t("sharePrice")} <span className="text-burgundy">{money(unitPrice(shareUSD(p)))}</span></span>
                         </span>
                         <span className="flex flex-1 flex-col p-4">
                           <b className="line-clamp-2 text-[16px] font-extrabold leading-snug text-deep"><InlineBold text={p.title} /></b>
@@ -543,7 +556,7 @@ export default function WaqfPageContent() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <b className="line-clamp-2 font-extrabold leading-snug">{single.name}</b>
-                    <span className="text-xs text-ice/75">{t("perShare", { amount: money(conv(single.unitUSD)) })}</span>
+                    <span className="text-xs text-ice/75">{t("perShare", { amount: money(unitPrice(single.unitUSD)) })}</span>
                     {single.fund?.project && <span className="mt-0.5 line-clamp-1 block text-[11px] text-ice/60">{t("fundNow", { title: stripBoldMarkers(single.fund.project.title) })}</span>}
                   </span>
                   <button type="button" aria-label={`${t("remove")}: ${single.name}`} onClick={() => removeLine(single.key)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ice/60 transition-colors hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
@@ -580,7 +593,7 @@ export default function WaqfPageContent() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <b className="line-clamp-1 text-[13.5px] font-extrabold">{it.name}</b>
-                      <span className="block text-[11.5px] tabular-nums text-ice/70">{isolateLtr(`${it.qty} × ${money(conv(it.unitUSD))}`)} = <b className="text-gold">{money(conv(it.unitUSD * it.qty))}</b></span>
+                      <span className="block text-[11.5px] tabular-nums text-ice/70">{isolateLtr(`${it.qty} × ${money(unitPrice(it.unitUSD))}`)} = <b className="text-gold">{money(lineTotal(it.unitUSD, it.qty))}</b></span>
                     </span>
                     <span className="flex shrink-0 items-center rounded-xl bg-white/[0.08]">
                       <button type="button" aria-label={`${t("less")}: ${it.name}`} disabled={it.qty <= 1} onClick={() => setLineQty(it.key, it.qty - 1)} className="grid h-8 w-8 place-items-center rounded-lg disabled:opacity-35"><Minus className="h-4 w-4" /></button>
